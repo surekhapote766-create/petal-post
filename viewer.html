@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Petal Post — model viewer</title>
+<meta name="claude:search" content="A 3D model viewer for the Petal Post delivery game, showing a low-poly Japanese-style delivery scooter and four delivery packages (bento box, ramen, sake bottle, tea set), Japanese village pieces and village NPCs on a warm sandy stage. Drag to rotate, zoom in, switch models, and pick scooter colours. Like a turntable or a car configurator for a game asset.">
+<style>#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:15px system-ui;color:#8a6b55}</style>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6e3c7;color:#3b2a22}
+  canvas{display:block}
+  #ui{position:fixed;left:12px;top:12px;background:#fff8eecc;border:1px solid #e7cfae;border-radius:14px;padding:12px 14px;max-width:300px;backdrop-filter:blur(6px)}
+  h1{font-size:16px;margin:0 0 2px}
+  .sub{font-size:12px;color:#8a6b55;margin-bottom:10px}
+  .lbl{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#8a6b55;margin:8px 0 4px}
+  .sw{display:flex;flex-wrap:wrap;gap:6px}
+  .sw button{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #d4b896;cursor:pointer;padding:0}
+  .sw button.on{box-shadow:0 0 0 3px #3b2a22}
+  .tabs{display:flex;gap:6px;margin-bottom:8px}
+  .tabs a{font-size:12px;padding:4px 10px;border-radius:999px;background:#f1e2cc;color:#3b2a22;text-decoration:none}
+  .tabs a.on{background:#3b2a22;color:#fff}
+  .stats{font-size:11px;color:#8a6b55;margin-top:10px}
+  .row{display:flex;gap:6px;margin-top:10px}
+  .row button{font-size:12px;border:1px solid #d4b896;background:#fff;border-radius:8px;padding:5px 9px;cursor:pointer}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="loading">Loading the 3D model…</div>
+<div id="ui">
+  <div class="tabs" id="tabs"></div>
+  <h1 id="title">Model</h1>
+  <div class="sub" id="legend" style="display:none"></div>
+  <div class="sub">Drag to rotate · pinch or scroll to zoom</div>
+  <div id="opts"></div>
+  <div class="row"><button id="spin">Pause spin</button><button id="reset">Reset view</button></div>
+  <div class="stats" id="stats"></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const MODELS = {
+  scooter: () => import('./models/scooter.js'),
+  packages: () => import('./models/packages.js'),
+  village: () => import('./models/village.js'),
+  npcs: () => import('./models/npcs.js'),
+  nature: () => import('./models/nature.js'),
+  vehicles: () => import('./models/vehicles.js'),
+  food: () => import('./models/foodshops.js'),
+  shrine: () => import('./models/shrine.js'),
+  avatars: () => import('./models/avatars.js'),
+};
+const LABELS = { scooter: 'Scooter', packages: 'Packages', village: 'Village', npcs: 'NPCs', nature: 'Land & seasons', vehicles: 'Vehicles', food: 'Food shops', shrine: 'Pagoda grounds', avatars: 'Avatars' };
+const pick = location.hash.slice(1) || new URLSearchParams(location.search).get('model');
+const name = MODELS[pick] ? pick : 'scooter';
+for (const k in MODELS){
+  const a = document.createElement('a'); a.href = '#' + k; a.textContent = LABELS[k];
+  if (k === name) a.className = 'on';
+  document.getElementById('tabs').appendChild(a);
+}
+addEventListener('hashchange', () => location.reload());
+const mod = await MODELS[name]();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#f6e3c7');
+scene.fog = new THREE.Fog('#f6e3c7', 8, 18);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
+const far = innerWidth < innerHeight ? 1.45 : 1;   // portrait / narrow screens: step back
+const h0 = mod.VIEW?.home || [2.6, 1.7, 2.6], t0 = mod.VIEW?.target || [0, 0.6, 0];
+const home = new THREE.Vector3(h0[0] * far, h0[1] * far, h0[2] * far);
+camera.position.copy(home);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(...t0);
+controls.minDistance = 0.6;
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.2;
+controls.maxDistance = 8;
+controls.maxPolarAngle = Math.PI * 0.49;
+
+scene.add(new THREE.HemisphereLight('#fff4e0', '#b08a6a', 0.9));
+// soft studio reflections for glass, metal and lacquer (made once, cheap)
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+const fill = new THREE.DirectionalLight('#cfe0ff', 0.6); fill.position.set(-4, 3, -3); scene.add(fill);
+const sun = new THREE.DirectionalLight('#ffe2b8', 2.2);
+sun.position.set(3, 5, 2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = sun.shadow.camera.bottom = -2;
+sun.shadow.camera.right = sun.shadow.camera.top = 2;
+sun.shadow.radius = 4;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.01;
+scene.add(sun);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(4, 48), new THREE.MeshStandardMaterial({ color: '#d9c09a', roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+scene.add(ground);
+
+$('title').textContent = mod.TITLE;
+if (mod.LEGEND){ $('legend').textContent = mod.LEGEND; $('legend').style.display = 'block'; }
+let options = { ...mod.DEFAULTS };
+let model = null;
+function rebuild(){
+  if (model) scene.remove(model);
+  model = mod.create(options);
+  model.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(model);
+  let tris = 0, meshes = 0;
+  model.traverse(o => { if (o.isMesh){ meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+  $('stats').textContent = `${Math.round(tris).toLocaleString()} triangles · ${meshes} parts`;
+  // fit the stage, shadows, fog and zoom to the model's size
+  const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+  const r = Math.max(2, Math.max(size.x, size.z) / 2 + 1);
+  ground.scale.setScalar(r / 4 * 1.3);
+  const sc = sun.shadow.camera; sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.far = r * 6; sc.updateProjectionMatrix();
+  sun.position.set(r * 0.9, r * 1.6, r * 0.6);
+  const camDist = home.length();
+  scene.fog.near = camDist * 1.4; scene.fog.far = camDist * 3.5;
+  controls.maxDistance = Math.max(8, camDist * 2);
+}
+function $(id){ return document.getElementById(id); }
+
+// colour pickers from the model's option list
+for (const [key, opt] of Object.entries(mod.OPTIONS || {})){
+  const l = document.createElement('div'); l.className = 'lbl'; l.textContent = opt.label;
+  const sw = document.createElement('div'); sw.className = 'sw';
+  for (const c of opt.choices){
+    const b = document.createElement('button'); b.style.background = c; b.title = c;
+    if (c === options[key]) b.classList.add('on');
+    b.onclick = () => { options[key] = c; sw.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); rebuild(); };
+    sw.appendChild(b);
+  }
+  $('opts').append(l, sw);
+}
+if (mod.NO_GROUND) ground.visible = false;
+rebuild();
+$('loading').remove();
+
+$('spin').onclick = () => { controls.autoRotate = !controls.autoRotate; $('spin').textContent = controls.autoRotate ? 'Pause spin' : 'Spin'; };
+$('reset').onclick = () => { camera.position.copy(home); controls.target.set(...t0); };
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+  if (model && mod.animate) mod.animate(model, t);
+  controls.update();
+  renderer.render(scene, camera);
+});
+window.__viewer = { scene, camera, controls, renderer, model: () => model, setOption: (k, v) => { options[k] = v; rebuild(); } };
+</script>
+</body>
+</html>

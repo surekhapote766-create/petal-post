@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#f6e3c7">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Petal Post</title>
+<meta name="claude:search" content="Petal Post, a 3D multiplayer delivery race where players ride scooters, pick up fragile packages, deliver them for coins, use power-ups and ram rivals in 5-minute rounds. Phone joystick and buttons or keyboard. Like a kart racer or a courier driving game.">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#f6e3c7;color:#3b2a22;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+  canvas{display:block}
+  .panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:20;background:linear-gradient(#f9d9b0,#f6e3c7 60%,#efc9a8);overflow:auto;padding:16px}
+  .panel.dim{background:#3b2a22b0}
+  .card{width:min(440px,100%);background:#fffaf2;border:1px solid #ecd3b2;border-radius:18px;padding:22px;box-shadow:0 20px 60px #b0805033}
+  h1{margin:0;font-size:36px;line-height:1.05;color:#c8423c}
+  h2{margin:0 0 10px;font-size:24px;color:#c8423c}
+  .sub{margin:6px 0 14px;color:#8a6b55;font-size:14px}
+  label{display:block;font-size:12px;color:#8a6b55;margin:12px 0 6px}
+  input{width:100%;padding:12px;border-radius:10px;border:1px solid #e0c4a0;background:#fff;color:#3b2a22;font-size:16px;outline:none}
+  input:focus{border-color:#c8423c}
+  .sw{display:flex;flex-wrap:wrap;gap:8px}
+  .sw button{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #d4b896;cursor:pointer;padding:0}
+  .sw button.on{box-shadow:0 0 0 3px #3b2a22}
+  .vehs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-bottom:6px}
+  .vehs button{border:2px solid #e3d2b8;background:#fffaf0;border-radius:10px;padding:6px 4px;cursor:pointer;font:inherit;color:#3b2a22;text-align:center}
+  .vehs button b{display:block;font-size:13px}.vehs button small{display:block;font-size:10.5px;color:#8a7a66;line-height:1.2;margin-top:2px}
+  .vehs button.on{border-color:#c8423c;background:#fde9e2}
+  .btn{display:block;width:100%;margin-top:10px;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;background:#c8423c;color:#fff}
+  .btn.alt{background:#3b2a22}
+  .btn.ghost{background:#f1e2cc;color:#3b2a22}
+  .btn:disabled{opacity:.5}
+  .row{display:flex;gap:8px;margin-top:10px}
+  .row input{flex:1;text-transform:uppercase;letter-spacing:3px}
+  .row .btn{width:auto;margin:0;padding:12px 18px}
+  .err{color:#b3261e;min-height:20px;font-size:14px;margin-top:10px}
+  .help{color:#8a6b55;font-size:12px;margin-top:12px;line-height:1.5}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:5;display:none}
+  #top{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .col{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+  .col.right{align-items:flex-end}
+  #minimap{border-radius:14px;border:2px solid #fffaf2;box-shadow:0 2px 10px #0003;opacity:.92}
+  #daychip{font-size:12px;font-weight:600}
+  .chip{background:#fffaf2e6;border:1px solid #ecd3b2;border-radius:12px;padding:6px 10px;font-size:13px;pointer-events:auto}
+  .chip b{letter-spacing:1px}
+  .chip button{margin-left:6px;border:0;background:#c8423c;color:#fff;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer}
+  #timer{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+  #board div{display:flex;align-items:center;gap:6px;padding:1px 0;justify-content:space-between;min-width:130px}
+  #board i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:4px}
+  #board .me{font-weight:700}
+  #menu{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:#fffaf2;border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(40,20,10,.25);width:min(440px,92vw);pointer-events:auto;font-size:13px}
+  #menu .mhead{display:flex;flex-direction:column;margin-bottom:6px}#menu .mhead b{font-size:16px}#menu .mhead span{color:#8a7a66;font-size:11.5px}
+  #menulist button{display:grid;grid-template-columns:22px 1fr auto auto;gap:8px;align-items:center;width:100%;margin-top:5px;padding:8px 10px;border:2px solid #e3d2b8;border-radius:10px;background:#fff;font:inherit;color:#3b2a22;cursor:pointer;text-align:left}
+  #menulist button:hover{border-color:#c8423c;background:#fde9e2}#menulist .n{font-weight:800;color:#c8423c}#menulist .p{font-weight:800}#menulist .t{font-variant-numeric:tabular-nums;color:#5a4a3a}#menulist small{display:block;color:#8a7a66;font-size:11px}
+  #timer.low{color:#d9412b}
+  #goal{position:absolute;top:8px;left:50%;transform:translateX(-50%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+  #arrow{width:40px;height:40px;transition:transform .1s linear}
+  #goaltext{font-size:13px;font-weight:600;background:#fffaf2e6;border-radius:10px;padding:4px 10px;border:1px solid #ecd3b2;white-space:nowrap}
+  #pkg{display:none;align-items:center;gap:6px;font-size:12px;background:#fffaf2e6;border-radius:10px;padding:4px 10px;border:1px solid #ecd3b2}
+  #hpbar{width:90px;height:8px;border-radius:4px;background:#0002;overflow:hidden}
+  #hpfill{height:100%;width:100%;background:#6cc07a}
+  #feed{font-size:12px;display:flex;flex-direction:column;gap:3px}
+  #feed div{background:#3b2a22cc;color:#fff;border-radius:8px;padding:3px 8px}
+  #speed{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);text-align:center}
+  #speed .num{font-size:28px;font-weight:800;line-height:1}
+  #speed .unit{font-size:11px;color:#8a6b55}
+  #boostbar{width:130px;height:7px;border-radius:4px;background:#0002;margin-top:5px;overflow:hidden}
+  #boostbar div{height:100%;width:100%;background:linear-gradient(90deg,#f2c94c,#f29a38)}
+  #itemslot{margin-top:6px;font-size:12px;font-weight:700;background:#4aa8d8;color:#fff;border-radius:8px;padding:3px 8px;display:none}
+  #joyzone{position:absolute;left:0;top:30%;bottom:0;width:50%;pointer-events:auto}
+  #joybase{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:#ffffff40;border:2px solid #ffffff90;display:none}
+  #joyknob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#fffaf2d0}
+  #pads{position:absolute;right:14px;bottom:18px;gap:12px;align-items:flex-end;pointer-events:auto}
+  #pads .stack{display:flex;flex-direction:column;gap:12px;align-items:center}
+  #pads button{width:74px;height:74px;border-radius:50%;border:2px solid #ffffffb0;background:#3b2a2299;color:#fff;font-size:13px;font-weight:700}
+  #pads button.on{background:#c8423ccc}
+  #pads #boost{width:88px;height:88px;background:#f29a38c0}
+  #pads #item{width:64px;height:64px;background:#4aa8d8c0;font-size:12px}
+  #pads #ride{width:60px;height:60px;background:#6cc07ac0;font-size:12px}
+  #fs{position:absolute;left:8px;bottom:8px;pointer-events:auto}
+  #rotate{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;text-align:center;background:#3b2a22ee;color:#fff;font-size:18px;padding:30px}
+  @media (orientation:portrait) and (pointer:coarse){ body.playing #rotate{display:flex} }
+  .touch-only{display:none}
+  body.touch .touch-only{display:block}
+  body.touch #pads.touch-only{display:flex}
+  .keys-only{display:block}
+  body.touch .keys-only{display:none}
+  #keyshelp{position:absolute;left:8px;bottom:8px;font-size:11px;color:#8a6b55;background:#fffaf2cc;border-radius:8px;padding:4px 8px}
+  #podium ol{padding-left:22px;margin:8px 0;font-size:16px;line-height:1.8}
+  #podium li b{float:right}
+  .flash{animation:flash .4s}
+  @keyframes flash{from{background:#ff5a4a66}to{background:transparent}}
+  #hurt{position:fixed;inset:0;pointer-events:none;z-index:4}
+.mine{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border-radius:14px;border:2px solid #e9d8bf;background:#fffaf2;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.mine img{width:64px;height:64px;border-radius:10px;background:#f6ead6}
+.mine span{display:flex;flex-direction:column;flex:1}.mine small{color:#8a6f55}.mine i{font-style:normal;font-weight:700;color:#c8423c}
+.card.wide{max-width:760px;width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto}
+.whead{display:flex;align-items:center;gap:12px}.whead h2{flex:1;margin:0}.whead .btn{width:auto;margin:0;padding:8px 18px}
+.coins{font-weight:600;color:#7a5a2a;white-space:nowrap}
+#wtabs{display:flex;gap:8px;margin:12px 0}
+#wtabs button{flex:1;padding:10px;border-radius:12px;border:2px solid #e9d8bf;background:#fffaf2;font:inherit;font-weight:700;cursor:pointer;color:#5a4030}
+#wtabs button.on{background:#c8423c;border-color:#c8423c;color:#fff}
+#wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pick{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;border-radius:14px;border:2px solid #e9d8bf;background:#fffaf2;cursor:pointer;font:inherit;color:#3a2a20}
+.pick img{width:100%;aspect-ratio:1;border-radius:10px;background:radial-gradient(#fff3e0,#f1dfc4)}
+.pick small{color:#8a6f55;font-size:12px;text-align:center}.pick .price{font-size:12px;font-weight:700;color:#7a5a2a;margin-top:2px}
+.pick.on{border-color:#c8423c;box-shadow:0 0 0 2px #c8423c inset}
+.pick.locked img{filter:grayscale(.65) brightness(.95)}.pick.buying{border-color:#e6a23c;background:#fff4dd}
+#wbtn{margin-right:6px}
+#chat{position:absolute;left:8px;bottom:34px;width:min(380px,62vw);pointer-events:none;z-index:6}
+#chatlog div{background:#2a2522c0;color:#fff;border-radius:9px;padding:4px 9px;margin-top:3px;font-size:13px;width:fit-content;max-width:100%;transition:opacity .7s;overflow-wrap:anywhere}
+#chatlog b{color:#ffcf9a;margin-right:4px}
+#chatin{pointer-events:auto;width:100%;margin-top:5px;padding:8px 10px;border-radius:10px;border:2px solid #c8423c;font:inherit;font-size:14px;background:#fffaf2;box-sizing:border-box}
+#cambtn.on{background:#c8423c;color:#fff}
+#fcpads{display:none;position:absolute;right:14px;bottom:24px;flex-direction:column;gap:12px}
+body.touch.freecam #fcpads.touch-only{display:flex}
+#fcpads button{width:64px;height:64px;border-radius:50%;border:none;background:#fffaf2d0;font-size:24px;color:#3b2a22}
+body.freecam #goal, body.freecam #speed, body.freecam #pads, body.freecam #menu{display:none !important}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div id="lobby" class="panel">
+  <div class="card">
+    <h1>Petal Post</h1>
+    <p class="sub">Deliver fragile packages faster than your friends.</p>
+    <label for="name">Rider name</label>
+    <input id="name" maxlength="14" placeholder="e.g. Hana">
+    <label>Your rider</label>
+    <button class="mine" id="openw"><img id="mychar" alt=""><img id="myveh" alt=""><span><b id="mycharname">Rider</b><small id="myvehname">Bicycle</small><small class="coins">🪙 <b class="coinnum">0</b> coins</small></span><i>Change</i></button>
+    <label>Vehicle colour</label><div class="sw" id="sw-body"></div>
+    <label>Seat and trim</label><div class="sw" id="sw-trim"></div>
+    <label>Delivery box</label><div class="sw" id="sw-box"></div>
+    <button class="btn ghost" id="practice">Play solo</button>
+    <button class="btn ghost" id="walktest">Free ride (no orders)</button>
+    <button class="btn" id="create">Create room</button>
+    <div class="row"><input id="code" maxlength="5" placeholder="CODE"><button class="btn alt" id="join">Join</button></div>
+    <div class="err" id="err"></div>
+    <div class="help">How to deliver: ride to a shop, get off and walk to the counter to collect the parcel, carry it back to your scooter, ride to the customer, then get off and walk it to their door.<br>Phone: left thumb steers (and walks), right thumb brakes, boosts, uses power-ups and gets off / on. The scooter drives forward by itself.<br>Computer: W/↑ go · S/↓ brake · A/D or ←/→ steer · Shift boost (run on foot) · Space power-up · F get off / on.</div>
+  </div>
+</div>
+
+<div id="wardrobe" class="panel dim" style="display:none">
+  <div class="card wide">
+    <div class="whead"><h2>Rider &amp; garage</h2><span class="coins">🪙 <b class="coinnum">0</b> coins</span><button class="btn alt" id="wclose">Done</button></div>
+    <div id="wtabs"><button data-tab="char" class="on">Character</button><button data-tab="garage">Garage</button></div>
+    <div id="wgrid"></div>
+    <p class="sub" id="wnote"></p>
+  </div>
+</div>
+
+<div id="ended" class="panel" style="display:none">
+  <div class="card" style="text-align:center">
+    <h2>Disconnected</h2>
+    <p class="sub">The host left the room.</p>
+    <button class="btn" onclick="location.href=location.pathname">Back to lobby</button>
+  </div>
+</div>
+
+<div id="podium" class="panel dim" style="display:none">
+  <div class="card">
+    <h2>Round over</h2>
+    <ol id="standings"></ol>
+    <button class="btn" id="again">Play again</button>
+    <p class="sub" id="waithost" style="display:none">Waiting for the host to start the next round…</p>
+  </div>
+</div>
+
+<div id="rotate">Turn your phone sideways to ride</div>
+<div id="hurt"></div>
+
+<div id="hud">
+  <div id="top">
+    <div class="col">
+      <div class="chip"><span id="timer">5:00</span> <span id="phase"></span><button id="start" style="display:none">Open shops</button></div>
+      <div class="chip" id="daychip">Spring</div>
+      <div class="chip"><button id="wbtn">☰ Rider &amp; garage</button><button id="cambtn">🎥 CAM</button><button id="chatbtn">💬 Chat</button>🪙 <b class="coinnum">0</b></div>
+      <div class="chip" id="roomchip" style="display:none">Room <b id="roomCode"></b><button id="copy">Copy invite</button></div>
+      <div id="feed"></div>
+    </div>
+    <div class="col right"><div class="chip" id="board"></div><canvas id="minimap"></canvas></div>
+  </div>
+  <div id="goal">
+    <svg id="arrow" viewBox="0 0 40 40"><path d="M20 3 L34 34 L20 26 L6 34 Z" fill="#c8423c" stroke="#fffaf2" stroke-width="2.5" stroke-linejoin="round"/></svg>
+    <div id="goaltext">Ride to a glowing shop</div>
+    <div id="pkg"><span id="pkgname"></span><div id="hpbar"><div id="hpfill"></div></div><span id="hpnum"></span></div>
+  </div>
+  <div id="speed"><div class="num" id="kmh">0</div><div class="unit">km/h</div><div id="boostbar"><div id="boostfill"></div></div><div id="itemslot"></div></div>
+  <div id="joyzone" class="touch-only"><div id="joybase"><div id="joyknob"></div></div></div>
+  <div id="pads" class="touch-only"><div class="stack"><button id="ride">EXIT</button><button id="brake">BRAKE</button></div><div class="stack"><button id="item">ITEM</button><button id="boost">BOOST</button></div></div>
+  <div id="menu" style="display:none"><div class="mhead"><b id="menuname"></b><span>Pick one order · the clock starts when you take it</span></div><div id="menulist"></div></div>
+  <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="120" placeholder="Say something to the room · Enter to send" autocomplete="off" style="display:none"></div>
+  <div id="fcpads" class="touch-only"><button id="fcup">▲</button><button id="fcdown">▼</button></div>
+  <div id="fs" class="chip touch-only"><button id="fsbtn">Fullscreen</button></div>
+  <div id="keyshelp" class="keys-only">W go · S brake · A/D steer · Shift boost · Space power-up · F get off / on · M rider &amp; garage · C free camera · Enter chat</div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OPTIONS, DEFAULTS } from './models/scooter.js';
+import { createVehicle, KINDS, PRICES, ORDER } from './models/vehicles.js';
+import { createAvatar, sitPose, CHARACTERS } from './models/avatars.js';
+const AV_SCALE = 0.82;
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildWorld, LIMIT as WORLD_LIMIT } from './world.js';
+import { createSky } from './sky.js';
+import { createCustomer, createParcel, animate as natureAnimate } from './models/nature.js';
+import { createVillager, createElder, createStudent, createShopkeeper } from './models/npcs.js';
+
+const $ = id => document.getElementById(id);
+const PREFIX = 'petal-post-v2-';
+const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch {} } };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const okColour = c => /^#[0-9a-f]{6}$/i.test(c);
+const now = () => performance.now() / 1000;
+const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+
+// ---------------- game data ----------------
+
+const SHOP_NAMES = { bento: 'Bento shop', ramen: 'Ramen stall', sake: 'Sake brewery', teaset: 'Pottery shop', sushi: 'Sushi bar', takoyaki: 'Takoyaki stand', mochi: 'Wagashi shop', yakitori: 'Izakaya' };
+// every shop has a menu of three orders: the pricier the order, the less time you get to deliver it
+const MENU = {
+  bento:    [['Onigiri pair', 40, 0.5], ['Bento box', 75, 0.6], ['Deluxe jubako', 130, 1.0]],
+  ramen:    [['Gyoza', 45, 0.6], ['Shoyu ramen', 80, 1.0], ['Tonkotsu special', 125, 1.3]],
+  sake:     [['Sake cups', 60, 1.2], ['Sake bottle', 110, 1.6], ['Vintage daiginjo', 190, 2.2]],
+  teaset:   [['Tea cups', 70, 1.8], ['Teapot', 125, 2.2], ['Full tea set', 200, 2.6]],
+  sushi:    [['Maki rolls', 50, 0.9], ['Sushi platter', 100, 1.3], ['Omakase box', 170, 1.6]],
+  takoyaki: [['6 takoyaki', 35, 0.6], ['12 takoyaki', 55, 0.7], ['Party tray', 95, 0.9]],
+  mochi:    [['Dango', 40, 1.2], ['Mochi box', 90, 1.8], ['Seasonal wagashi', 150, 2.2]],
+  yakitori: [['Skewers', 40, 0.5], ['Yakitori set', 70, 0.6], ['Izakaya feast', 130, 0.9]],
+};
+const TIME_LIMIT = [150, 110, 75];      // seconds for the cheap, middle and premium order
+const TRUCK_BONUS = 2.4;              // a truck crew's delivery pays this much more, shared between driver and helper
+const order = (key, i) => { const m = MENU[key]?.[i]; return m && { label: m[0], pay: m[1], frag: m[2], limit: TIME_LIMIT[i] }; };
+const ITEMS = ['shield', 'drink', 'banana', 'leaf', 'tape'];
+const ITEM_LABEL = { shield: 'Furoshiki wrap', drink: 'Energy drink', banana: 'Banana peel', leaf: 'Tanuki leaf', tape: 'Repair tape' };
+const ZONE_R = 3.4;      // power-up rings on the road (ride through them)
+const DOOR_R = 1.9;      // shop counters and customers' doors (walk up to them)
+
+// ---------------- lobby ----------------
+const look = { ...DEFAULTS };
+for (const k of ['body', 'trim', 'box']){ const v = store.get('pp-' + k); if (v && OPTIONS[k].choices.includes(v)) look[k] = v; }
+for (const k of ['body', 'trim', 'box']){
+  for (const c of OPTIONS[k].choices){
+    const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', k + ' ' + c);
+    if (c === look[k]) b.classList.add('on');
+    b.onclick = () => { look[k] = c; $('sw-' + k).querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); };
+    $('sw-' + k).appendChild(b);
+  }
+}
+$('name').value = store.get('pp-name') || '';
+const urlRoom = new URLSearchParams(location.search).get('room');
+if (urlRoom) $('code').value = urlRoom.toUpperCase();
+const myName = () => ($('name').value.trim() || 'Rider').slice(0, 14);
+const showErr = m => $('err').textContent = m || '';
+const busy = b => ['practice', 'walktest', 'create', 'join'].forEach(id => $(id).disabled = b);
+// ---------------- wallet, character menu and garage ----------------
+// coins you earn are kept on this device; every rider starts on the free bicycle and buys the rest in the garage
+const wallet = { coins: Math.max(0, parseInt(store.get('pp-coins'), 10) || 0), owned: (() => { try { return JSON.parse(store.get('pp-owned') || '[]'); } catch { return []; } })().filter(k => KINDS[k]) };
+if (!wallet.owned.includes('bicycle')) wallet.owned.unshift('bicycle');
+const showCoins = () => document.querySelectorAll('.coinnum').forEach(e => e.textContent = wallet.coins);
+const saveWallet = () => { store.set('pp-coins', String(wallet.coins)); store.set('pp-owned', JSON.stringify(wallet.owned)); showCoins(); };
+look.char = CHARACTERS[store.get('pp-char')] ? store.get('pp-char') : 'classic';
+look.kind = wallet.owned.includes(store.get('pp-kind')) ? store.get('pp-kind') : 'bicycle';
+// menu pictures come from a small renderer of their own
+let pv = null;
+function portrait(obj, view, fill = 1.5){
+  if (!pv){
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(220, 220); r.toneMapping = THREE.ACESFilmicToneMapping;
+    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#fff6e8', '#b8a080', 2.4)); const dl = new THREE.DirectionalLight('#ffffff', 2.4); dl.position.set(3, 5, 4); sc.add(dl);
+    pv = { r, sc, cam: new THREE.PerspectiveCamera(30, 1, 0.1, 100) };
+  }
+  pv.sc.add(obj);
+  const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()).length();
+  pv.cam.position.copy(c).addScaledVector(new THREE.Vector3(...view).normalize(), sz * fill); pv.cam.lookAt(c);
+  pv.r.render(pv.sc, pv.cam); const url = pv.r.domElement.toDataURL('image/png'); pv.sc.remove(obj); return url;
+}
+const picCache = new Map();
+function charPic(k){ return picCache.get('c' + k) || (picCache.set('c' + k, portrait(createAvatar(k).root, [0.35, 0.15, 1], 2.0)), picCache.get('c' + k)); }
+function vehPic(kind){
+  const key = ['v', kind, look.char, look.body, look.trim, look.box].join('|');
+  if (picCache.has(key)) return picCache.get(key);
+  const g = new THREE.Group(), K = KINDS[kind];
+  g.add(createVehicle(kind, { body: look.body, trim: look.trim, box: look.box }));
+  if (K.seat){ const a = createAvatar(look.char); sitPose(a); a.root.scale.setScalar(AV_SCALE); a.root.position.set(0, K.seat[0] - 0.86 * AV_SCALE + 0.04, K.seat[1] + 0.05); g.add(a.root); }
+  const url = portrait(g, [1, 0.55, 1.25], 1.55); picCache.set(key, url); return url;
+}
+let wTab = 'char', pendingBuy = '';
+function openWardrobe(tab = wTab){ wTab = tab; pendingBuy = ''; renderWardrobe(); $('wardrobe').style.display = 'flex'; }
+function closeWardrobe(){ $('wardrobe').style.display = 'none'; updateMine(); }
+function renderWardrobe(){
+  document.querySelectorAll('#wtabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === wTab));
+  let html = '';
+  if (wTab === 'char') html = Object.entries(CHARACTERS).map(([k, label]) => `<button class="pick${k === look.char ? ' on' : ''}" data-k="${k}"><img src="${charPic(k)}" alt=""><b>${esc(label)}</b><small>${k === look.char ? 'Wearing' : 'Tap to wear'}</small></button>`).join('');
+  else html = ORDER.map(k => {
+    const K = KINDS[k], own = wallet.owned.includes(k), p = PRICES[k];
+    const st = k === look.kind ? 'Riding' : own ? 'Owned · tap to ride' : pendingBuy === k ? `Tap again to buy · ${p} coins` : wallet.coins >= p ? `Buy · ${p} coins` : `${p} coins · ${p - wallet.coins} more to go`;
+    return `<button class="pick${k === look.kind ? ' on' : ''}${own ? '' : ' locked'}${pendingBuy === k ? ' buying' : ''}" data-k="${k}"><img src="${vehPic(k)}" alt=""><b>${esc(K.label)}</b><small>${esc(K.note)}</small><span class="price">${st}</span></button>`;
+  }).join('');
+  $('wgrid').innerHTML = html;
+  $('wgrid').querySelectorAll('button').forEach(b => b.onclick = () => (wTab === 'char' ? setChar : tapVehicle)(b.dataset.k));
+  $('wnote').textContent = wTab === 'char' ? 'Your character walks the parcels to the door and rides on bikes, trikes and motorbikes.' : 'Earn coins by delivering orders, then buy a faster or safer ride. The delivery truck pays big but needs two players: one drives, one carries.';
+}
+function setChar(k){ if (!CHARACTERS[k]) return; look.char = k; store.set('pp-char', k); afterLook(); }
+function tapVehicle(k){
+  if (wallet.owned.includes(k)){ look.kind = k; store.set('pp-kind', k); if (KINDS[k].crew && playing && !roomCode && !hostConn) feed('The truck needs a second player · Create room and invite a friend'); afterLook(); return; }
+  const p = PRICES[k];
+  if (wallet.coins < p){ pendingBuy = ''; renderWardrobe(); return; }
+  if (pendingBuy !== k){ pendingBuy = k; renderWardrobe(); return; }
+  wallet.coins -= p; wallet.owned.push(k); pendingBuy = ''; saveWallet();
+  if (playing) feed(`Bought the ${KINDS[k].label.toLowerCase()}!`);
+  look.kind = k; store.set('pp-kind', k); afterLook();
+}
+function afterLook(){ renderWardrobe(); updateMine(); if (playing) rebuildMine(); }
+function updateMine(){
+  $('mychar').src = charPic(look.char); $('myveh').src = vehPic(look.kind);
+  $('mycharname').textContent = CHARACTERS[look.char]; $('myvehname').textContent = KINDS[look.kind].label; showCoins();
+}
+document.querySelectorAll('#wtabs button').forEach(b => b.onclick = () => { wTab = b.dataset.tab; pendingBuy = ''; renderWardrobe(); });
+$('wclose').onclick = closeWardrobe;
+$('openw').onclick = () => openWardrobe('char');
+$('wbtn').onclick = () => openWardrobe();
+// colour changes repaint the garage pictures
+document.querySelectorAll('#sw-body button, #sw-trim button, #sw-box button').forEach(b => b.addEventListener('click', () => updateMine()));
+updateMine();
+const peerOk = () => { if (!window.Peer || !window.RTCPeerConnection){ showErr('Multiplayer is not available here. Practice still works, and rooms work once the game is on GitHub Pages.'); return false; } return true; };
+$('practice').onclick = () => { isHost = true; myId = 'me'; startGame(); startRound(); };   // solo: the shops open straight away
+$('walktest').onclick = () => { isHost = true; myId = 'me'; walkTest = true; startGame(); feed(isTouch ? 'Walk test: tap EXIT to get off, walk with the stick, ENTER next to the scooter' : 'Walk test: press F to get off, W/A/S/D to walk, Shift to run, F next to the scooter to ride'); };
+$('create').onclick = () => peerOk() && createRoom();
+$('join').onclick = () => peerOk() && joinRoom($('code').value);
+
+// ---------------- scene ----------------
+const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
+const PR_MAX = Math.min(devicePixelRatio, 1.5);              // sharper than 1.5x costs a lot and looks the same in motion
+let pixelRatio = PR_MAX;
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// real shadows from the sun (and the moon at night); the shadow box follows the player
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#f9d9b0', isTouch ? 70 : 110, isTouch ? 250 : 360);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, isTouch ? 330 : 420);
+camera.position.set(0, 30, 70);
+
+// the valley: land, river, roads, buildings, NPCs, kei trucks and the local train
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.4;
+const world = buildWorld(scene, { low: isTouch });
+const LIMIT = WORLD_LIMIT;
+// sky, clouds, stars, aurora, sun and moon; one day = 40 minutes of the wall clock
+const sky = createSky(scene, { low: isTouch, radius: isTouch ? 310 : 400 });
+sky.addLamps(world.lampMaterials);
+const sunL = sky.sun;
+sunL.castShadow = true;
+{ const S = isTouch ? 38 : 55, c = sunL.shadow.camera; c.left = c.bottom = -S; c.right = c.top = S; c.near = 10; c.far = 260;
+  sunL.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048); sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.04; }
+const wallClock = () => Date.now() / 1000 + timeShift;
+let timeShift = 0;               // test hook: jump through the day
+let hazardT = 0;
+let dayNow = null;
+const SHOPS = world.shops.map(s => ({ ...s, name: SHOP_NAMES[s.key] }));
+const HOUSES = world.homes;           // {x, z, h}: the spot in front of each front door
+const VENDING = world.vending;
+
+// textures
+function canvasTex(w, h, draw){ const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const blobTex = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 4, 32, 32, 30); gr.addColorStop(0, 'rgba(60,40,20,.45)'); gr.addColorStop(1, 'rgba(60,40,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+function label(text, bg = 'rgba(255,250,242,.92)', fg = '#3b2a22'){
+  const tex = canvasTex(320, 72, g => {
+    g.fillStyle = bg; g.beginPath(); g.roundRect(6, 8, 308, 56, 28); g.fill();
+    g.fillStyle = fg; g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 160, 37);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, toneMapped: false }));
+  s.scale.set(2.6, 0.58, 1); s.renderOrder = 10; return s;
+}
+function setLabel(sprite, text, bg, fg){ const old = sprite.material.map; sprite.material.map = label(text, bg, fg).material.map; old.dispose(); }
+
+// zone markers: a glowing ring + light beam + floating label (temporary stand-ins, not village models)
+function marker(x, z, color, text, R = ZONE_R, beamH = 7){
+  const g = new THREE.Group(); g.position.set(x, world.surfaceY(x, z), z);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(R - Math.min(0.6, R * 0.25), R, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, toneMapped: false, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.12; g.add(ring);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.2, R - 0.2, beamH, 28, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  beam.position.y = beamH / 2; g.add(beam);
+  const tag = label(text); tag.position.y = beamH - 1.6; g.add(tag);
+  scene.add(g); return { g, ring, beam, tag };
+}
+// shops: a ring at the counter, you walk up to it on foot; the tall beam shows the shop from far away
+const shopMarkers = SHOPS.map(s => marker(s.x, s.z, '#f29a38', `${SHOP_NAMES[s.key]} · menu`, DOOR_R, 14));
+const vendMarkers = VENDING.map(([x, z]) => marker(x, z, '#4aa8d8', 'Power-up'));
+const destMarker = marker(0, 0, '#6cc07a', '', DOOR_R, 3.2); destMarker.g.visible = false; destMarker.tag.visible = false;   // the customer's sign marks it
+// the customer waiting at the door (approved villager models with the parcel sign)
+const CUSTOMER_MAKERS = [createVillager, createElder, createStudent, createShopkeeper];
+let customer = null, customerFor = '';
+function showCustomer(c){
+  const key = c ? c.home + ':' + c.type : '';
+  if (key === customerFor) return; customerFor = key;
+  if (customer){ scene.remove(customer); customer = null; }
+  if (!c) return;
+  const h = HOUSES[c.home];
+  customer = createCustomer(CUSTOMER_MAKERS[c.home % CUSTOMER_MAKERS.length], c.type);
+  customer.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  // the customer stands just in front of the door, facing the street
+  customer.position.set(h.x - Math.sin(h.h) * 0.2, world.surfaceY(h.x, h.z), h.z - Math.cos(h.h) * 0.2); customer.rotation.y = h.h;
+  const sign = customer.getObjectByName('customerSign'); if (sign) sign.scale.setScalar(1.6);
+  scene.add(customer);
+}
+
+// riders: root (position + heading) > lean > approved scooter model
+function makeRider(lk, name, withTag){
+  const root = new THREE.Group(), lean = new THREE.Group();
+  const kind = KINDS[lk.kind] ? lk.kind : 'scooter';
+  const model = createVehicle(kind, { body: okColour(lk.body) ? lk.body : DEFAULTS.body, trim: okColour(lk.trim) ? lk.trim : DEFAULTS.trim, box: okColour(lk.box) ? lk.box : DEFAULTS.box });
+  lean.add(model); root.add(lean);
+  let rider = null;
+  if (KINDS[kind].seat){ const a = createAvatar(CHARACTERS[lk.char] ? lk.char : 'classic'); sitPose(a); a.root.scale.setScalar(AV_SCALE); a.root.position.set(0, KINDS[kind].seat[0] - 0.86 * AV_SCALE + 0.04, KINDS[kind].seat[1] + 0.05); lean.add(a.root); rider = a.root; }
+  const mats = []; model.traverse(o => { if (o.isMesh){ o.material = o.material.clone(); mats.push(o.material); o.castShadow = true; o.receiveShadow = true; } });
+  root.rotation.order = 'YXZ';
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 10), new THREE.MeshBasicMaterial({ color: '#f7a8c4', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
+  bubble.position.y = 0.75; bubble.visible = false; root.add(bubble);
+  if (withTag){ const t = label(name); t.position.y = kind === 'truck' ? 3.2 : kind === 'van' ? 2.7 : 2.2; t.scale.set(2, 0.45, 1); root.add(t); }
+  scene.add(root);
+  return { root, lean, mats, bubble, rider, kind, K: KINDS[kind], wheels: (() => { const w = []; model.traverse(o => { if (o.userData.wheel || o.name === 'wheelFront' || o.name === 'wheelRear') w.push(o); }); return w; })(), x: 0, z: 0, h: 0, roll: 0, v: 0, ghost: false };
+}
+function setGhost(r, on){
+  if (r.ghost === on) return; r.ghost = on;
+  for (const m of r.mats){ m.transparent = on; m.opacity = on ? 0.35 : 1; m.needsUpdate = true; }
+}
+// height of the road / ground / bridge deck under a point, and the slope along a heading
+function groundPose(x, z, h){
+  const fx = Math.sin(h) * 0.8, fz = Math.cos(h) * 0.8;
+  const yf = world.surfaceY(x + fx, z + fz), yb = world.surfaceY(x - fx, z - fz);
+  return { y: (yf + yb) / 2, pitch: Math.atan2(yf - yb, 1.6) };
+}
+function poseRider(r, dt){
+  const gp = groundPose(r.x, r.z, r.h);
+  r.y = r.y === undefined ? gp.y : r.y + (gp.y - r.y) * Math.min(1, dt * 18);
+  r.root.position.set(r.x, r.y, r.z); r.root.rotation.y = r.h; r.root.rotation.x = -gp.pitch; r.lean.rotation.z = r.roll;
+  for (const w of r.wheels) w.rotation.x += r.v * dt / (w.position.y || 0.3);
+}
+
+// banana peels: flat yellow patches on the road
+const bananaMeshes = new Map();
+const bananaGeo = new THREE.CircleGeometry(0.7, 5), bananaMat = new THREE.MeshBasicMaterial({ color: '#f2d04c', toneMapped: false });
+function syncBananas(list){
+  const seen = new Set();
+  for (const [id, x, z] of list){
+    seen.add(id);
+    if (!bananaMeshes.has(id)){ const m = new THREE.Mesh(bananaGeo, bananaMat); m.rotation.x = -Math.PI / 2; m.position.set(x, world.surfaceY(x, z) + 0.1, z); scene.add(m); bananaMeshes.set(id, m); }
+  }
+  for (const [id, m] of bananaMeshes) if (!seen.has(id)){ scene.remove(m); bananaMeshes.delete(id); }
+}
+
+// ---------------- input ----------------
+// Phones: the scooter drives forward by itself. Computers: it only goes while W / ↑ is held.
+let autoGas = isTouch;
+const keys = { left: 0, right: 0, gas: 0, brake: 0, boost: 0 };
+const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', ShiftLeft: 'boost', ShiftRight: 'boost' };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'KeyC' && !e.repeat && playing){ toggleFreeCam(); e.preventDefault(); return; }
+  if ((e.code === 'Enter' || e.code === 'KeyT') && !e.repeat && playing && !chatOpen()){ openChat(); e.preventDefault(); return; }
+  if (freeCam){ if (e.code === 'KeyE') fcKeys.up = 1; if (e.code === 'KeyQ') fcKeys.down = 1; const k = KEYMAP[e.code]; if (k){ keys[k] = 1; e.preventDefault(); } if (e.code === 'Escape') toggleFreeCam(); return; }
+  const k = KEYMAP[e.code];
+  if (k){ keys[k] = 1; autoGas = false; e.preventDefault(); }
+  if ((e.code === 'Space' || e.code === 'KeyE') && !e.repeat){ useItem(); autoGas = false; e.preventDefault(); }
+  if (e.code === 'KeyF' && !e.repeat){ autoGas = false; toggleRide(); e.preventDefault(); }
+  if (e.code === 'KeyM' && !e.repeat && playing){ $('wardrobe').style.display === 'flex' ? closeWardrobe() : openWardrobe(); e.preventDefault(); }
+  if (e.code === 'Escape' && $('wardrobe').style.display === 'flex') closeWardrobe();
+  if (menuShop >= 0 && /^(Digit|Numpad)[123]$/.test(e.code)){ chooseOrder(+e.code.slice(-1) - 1); e.preventDefault(); }
+});
+addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; if (e.code === 'KeyE') fcKeys.up = 0; if (e.code === 'KeyQ') fcKeys.down = 0; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+const touch = { steer: 0, moveY: 0, brake: 0, boost: 0 };
+{
+  let id = null, x0 = 0, y0 = 0;
+  const zone = $('joyzone'), base = $('joybase'), knob = $('joyknob');
+  zone.addEventListener('pointerdown', e => {
+    autoGas = true;
+    if (id !== null) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY;
+    base.style.left = x0 + 'px'; base.style.top = (y0 - zone.getBoundingClientRect().top) + 'px'; base.style.display = 'block';
+  });
+  zone.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    const dx = Math.max(-50, Math.min(50, e.clientX - x0));
+    // on the scooter the stick only steers; on foot it also walks forward / back
+    const dy = onFoot ? Math.max(-50, Math.min(50, e.clientY - y0)) : 0;
+    touch.steer = dx / 50; touch.moveY = -dy / 50;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  const end = e => { if (e.pointerId !== id) return; id = null; touch.steer = 0; touch.moveY = 0; base.style.display = 'none'; knob.style.transform = ''; };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  for (const key of ['brake', 'boost']){
+    const b = $(key);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); autoGas = true; touch[key] = 1; b.classList.add('on'); });
+    const off = e => { e.preventDefault(); touch[key] = 0; b.classList.remove('on'); };
+    b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+  }
+  $('item').addEventListener('pointerdown', e => { e.preventDefault(); autoGas = true; useItem(); });
+  $('ride').addEventListener('pointerdown', e => { e.preventDefault(); autoGas = true; toggleRide(); });
+  $('fsbtn').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation?.lock?.('landscape'); } catch {} };
+}
+
+// ---------------- my rider ----------------
+const CRUISE = 13, BOOSTED = 21, REVERSE = -4;
+let me = null, boost = 1, playing = false;
+let carry = null;               // {type, dest:[x,z], hp, shop}
+let item = null;
+let shield = { hits: 0, until: 0 }, ghostUntil = 0, drinkUntil = 0, slipT = 0, ownBananaT = 0;
+let onFoot = false, walkTest = false;
+let walker = null;              // {g, legs, x, z, h, moving}
+const cool = {};                // request throttles
+const throttle = (k, s) => { const t = now(); if ((cool[k] || 0) > t) return false; cool[k] = t + s; return true; };
+
+function stepMe(dt){
+  const t = now();
+  let steer = Math.max(-1, Math.min(1, (keys.right - keys.left) || touch.steer));
+  const braking = keys.brake || touch.brake;
+  const drink = drinkUntil > t;
+  const gas = autoGas || keys.gas || drink;
+  const boosting = !braking && gas && (drink || ((keys.boost || touch.boost) && boost > 0.02));
+  if (boosting && !drink) boost = Math.max(0, boost - dt * 0.55); else boost = Math.min(1, boost + dt * 0.14);
+  if (slipT > 0){ slipT -= dt; me.h += 9 * dt; steer = 0; me.v *= 1 - 2 * dt; }
+  else if (braking){ me.v -= (me.v > 0 ? 16 : 5) * dt; if (me.v < REVERSE) me.v = REVERSE; }
+  else if (gas){
+    const target = boosting ? me.K.boost + (drink ? 3 : 0) : me.K.cruise;
+    if (me.v < target) me.v = Math.min(target, me.v + (boosting ? me.K.accel * 1.8 : me.K.accel) * dt); else me.v = Math.max(target, me.v - 4 * dt);
+  } else {                                  // computer, no key held: roll to a stop
+    me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 4 * dt);
+  }
+  const grip = Math.min(1, Math.abs(me.v) / 5);
+  me.h -= steer * me.K.turn * grip * Math.sign(me.v || 1) * (me.v > 16 ? 0.8 : 1) * dt;
+  const ox = me.x, oz = me.z;
+  me.x += Math.sin(me.h) * me.v * dt;
+  me.z += Math.cos(me.h) * me.v * dt;
+  // hills slow you going up and speed you up going down
+  const gp = groundPose(me.x, me.z, me.h); me.v -= Math.sin(gp.pitch) * 9 * dt * Math.sign(me.v || 1) * (Math.abs(me.v) > 0.5 ? 1 : 0);
+  // the river: no riding into the water, only over the bridges
+  if (world.isWater(me.x, me.z)){
+    me.x = ox; me.z = oz;
+    if (Math.abs(me.v) > 6) hurt(Math.abs(me.v) * 1.2, 'Nearly fell in the river');
+    me.v *= -0.3;
+  }
+  const bc = world.clampBridge(me.x, me.z, 0.5);
+  if (bc.hit){ me.x = bc.x; me.z = bc.z; me.v *= 0.97; }
+  if (Math.abs(me.x) > LIMIT || Math.abs(me.z) > LIMIT){
+    const impact = Math.abs(me.v);
+    me.x = Math.max(-LIMIT, Math.min(LIMIT, me.x)); me.z = Math.max(-LIMIT, Math.min(LIMIT, me.z));
+    if (impact > 5) hurt(impact * 1.5, 'Crashed into the edge');
+    me.v *= -0.3;
+  }
+  // buildings: bounce off, and a hard hit damages the package
+  const c = world.collide(me.x, me.z, me.K.r);
+  if (c.hit){
+    me.x = c.x; me.z = c.z;
+    const into = -(Math.sin(me.h) * c.nx + Math.cos(me.h) * c.nz) * me.v;   // speed straight into the wall
+    if (into > 5) hurt(into * 1.5, 'Crashed into a building');
+    if (into > 2) me.v *= -0.25; else me.v *= 0.9;
+  }
+  // kei trucks, the train and villagers
+  hazardT -= dt;
+  const hz = world.hazard(me.x, me.z, 0.7);
+  if (hz && hazardT <= 0){
+    me.x += hz.px; me.z += hz.pz;
+    if (!hz.soft){ hazardT = 1; me.v *= 0.3; hurt(hz.dmg, 'Hit by ' + hz.by); }
+    else { hazardT = 0.6; if (Math.abs(me.v) > 4){ hurt(hz.dmg, 'Bumped into a villager'); } me.v *= 0.5; }
+  } else if (hz) { me.x += hz.px * 0.2; me.z += hz.pz * 0.2; }
+  me.roll += (steer * 0.38 * Math.min(1, Math.abs(me.v) / 12) - me.roll) * Math.min(1, dt * 8);
+}
+function hurt(amount, why){
+  $('hurt').classList.remove('flash'); void $('hurt').offsetWidth; $('hurt').classList.add('flash');
+  if (!carry) return;
+  if (shield.hits > 0 && shield.until > now()){ shield.hits--; feed('Furoshiki wrap blocked the hit'); return; }
+  carry.hp -= amount * carry.frag * (onFoot ? 1 : me.K.frag);
+  if (carry.hp <= 0){ toHost({ t: 'broke' }); feed(`${why}: your ${carry.label.toLowerCase()} broke`); carry = null; }
+}
+function useItem(){
+  if (!playing || !item) return;
+  const t = now(), it = item; item = null;
+  if (it === 'shield') shield = { hits: 3, until: t + 10 };
+  else if (it === 'drink') drinkUntil = t + 4;
+  else if (it === 'leaf') ghostUntil = t + 5;
+  else if (it === 'tape'){ if (carry) carry.hp = Math.min(100, carry.hp + 30); }
+  else if (it === 'banana'){ ownBananaT = t + 1.5; toHost({ t: 'ban', x: me.x - Math.sin(me.h) * 2, z: me.z - Math.cos(me.h) * 2 }); }
+  feed('Used ' + ITEM_LABEL[it]);
+}
+
+// ---------------- on foot: get off, walk, get back on ----------------
+// The rider is a plain stand-in figure until the real rider model (from the outfit reference) is approved.
+function makeWalker(lk, name, withTag){
+  // the player's own avatar on foot (blocky figure dressed after the chosen outfit)
+  const a = createAvatar(CHARACTERS[lk?.char] ? lk.char : 'classic');
+  const g = new THREE.Group(); a.root.scale.setScalar(AV_SCALE); g.add(a.root);
+  const hold = new THREE.Group(); hold.position.set(0, 1.1, 0.62); a.root.add(hold);
+  if (withTag){ const t = label(name); t.position.y = 2.25; t.scale.set(2, 0.45, 1); g.add(t); }
+  g.visible = false; scene.add(g);
+  return { g, legs: a.legs, arms: a.arms, body: a.body, hold, held: '', x: 0, z: 0, h: 0, moving: false, phase: 0 };
+}
+function holdParcel(w, type){
+  if (w.held === (type || '')) return; w.held = type || '';
+  w.hold.clear();
+  if (type){ const p = createParcel(type); p.scale.setScalar(1 / AV_SCALE); p.traverse(o => { if (o.isMesh) o.castShadow = true; }); w.hold.add(p); }
+}
+function poseWalker(w, dt){
+  if (w.sit){ w.y = w.sit.y + 0.015 - 0.86 * AV_SCALE; w.g.position.set(w.x, w.y, w.z); w.g.rotation.y = w.h; w.legs.forEach(l => l.rotation.x = -1.5); w.arms.forEach(a => a.rotation.x = w.held ? -1.2 : -0.35); w.body.position.y = 0; return; }
+  const y = world.surfaceY(w.x, w.z);
+  w.y = w.y === undefined ? y : w.y + (y - w.y) * Math.min(1, dt * 15);
+  w.g.position.set(w.x, w.y, w.z); w.g.rotation.y = w.h;
+  w.phase = w.moving ? w.phase + dt * 9 : 0;
+  const sw = Math.sin(w.phase) * 0.6;
+  w.legs[0].rotation.x = sw; w.legs[1].rotation.x = -sw;
+  if (w.held){ w.arms[0].rotation.x = w.arms[1].rotation.x = -1.2; }
+  else { w.arms[0].rotation.x = -sw * 0.8; w.arms[1].rotation.x = sw * 0.8; }
+  w.body.position.y = Math.abs(Math.sin(w.phase)) * 0.05;
+}
+const ENTER_DIST = 2.6;
+// ---------------- truck crews: one player drives the truck, another rides along and carries the orders ----------------
+let crew = null, aboard = false;          // crew: { driver } when I am the helper on someone's truck
+function nearTruck(){ for (const [id, r] of others) if (r.kind === 'truck' && dist(walker.x, walker.z, r.x, r.z) < 3.8) return id; return null; }
+function leaveCrew(msg){ if (aboard){ aboard = false; walker.g.visible = true; walker.y = undefined; } crew = null; if (msg) feed(msg); $('ride').textContent = onFoot ? 'ENTER' : 'EXIT'; }
+function rideAlong(){
+  const tr = crew && others.get(crew.driver);
+  if (!tr || tr.kind !== 'truck'){ leaveCrew('The truck has gone · you are on foot again'); return; }
+  walker.x = tr.x; walker.z = tr.z; walker.h = tr.h; walker.y = tr.y; walker.g.visible = false;
+}
+const vehName = () => crew ? 'the truck' : 'your ' + me.K.label.toLowerCase();
+function standUp(){ if (!walker.sit) return; const h = walker.sit.h; walker.sit = null; walker.x += Math.sin(h) * 0.8; walker.z += Math.cos(h) * 0.8; walker.y = undefined; }
+function toggleRide(){
+  if (!playing) return;
+  if (aboard){                                  // hop out of the truck on the passenger side
+    const tr = others.get(crew.driver);
+    if (tr && Math.abs(tr.v) > 4){ feed('Wait for the truck to stop'); return; }
+    aboard = false; if (tr){ walker.x = tr.x - Math.cos(tr.h) * 1.9; walker.z = tr.z + Math.sin(tr.h) * 1.9; walker.h = tr.h; }
+    walker.y = undefined; walker.g.visible = true; $('ride').textContent = 'ENTER'; return;
+  }
+  if (!onFoot){
+    if (Math.abs(me.v) > 4){ feed('Slow down to get off'); return; }
+    onFoot = true; me.v = 0; me.roll = 0; if (me.rider) me.rider.visible = false;
+    walker.x = me.x + Math.cos(me.h) * (me.K.r + 0.6); walker.z = me.z - Math.sin(me.h) * (me.K.r + 0.6); walker.h = me.h;   // step off on the left
+    walker.g.visible = true;
+  } else {
+    if (walker.sit){ standUp(); return; }
+    const t = nearTruck();
+    if (t && !(me.kind === 'truck' && dist(walker.x, walker.z, me.x, me.z) <= ENTER_DIST + 1)){
+      if (!crew || crew.driver !== t) feed(`You joined ${esc(S.p.find(e => e[0] === t)?.[1] || 'the')} truck crew · you carry the orders, they drive`);
+      crew = { driver: t }; aboard = true; walker.g.visible = false; $('ride').textContent = 'EXIT'; return;
+    }
+    const bench = nearBench(walker.x, walker.z);
+    if (bench && dist(walker.x, walker.z, me.x, me.z) > ENTER_DIST + (me.K.r - 0.7)){ sitOn(walker, bench); return; }
+    if (dist(walker.x, walker.z, me.x, me.z) > ENTER_DIST + (me.K.r - 0.7)){ feed(`Walk back to ${vehName()} to ride`); return; }
+    if (crew) leaveCrew('You left the truck crew');
+    onFoot = false; walker.g.visible = false; if (me.rider) me.rider.visible = true;
+  }
+  $('ride').textContent = onFoot ? 'ENTER' : 'EXIT';
+}
+function stepWalk(dt){
+  const turn = Math.max(-1, Math.min(1, (keys.right - keys.left) || touch.steer));
+  const fwd = Math.max(-1, Math.min(1, (keys.gas - keys.brake) || touch.moveY));
+  const run = keys.boost || touch.boost;
+  walker.h -= turn * 2.6 * dt;
+  const sp = fwd * (run ? 6.5 : 3.5) * (fwd < 0 ? 0.6 : 1);
+  const ox = walker.x, oz = walker.z;
+  walker.x = Math.max(-LIMIT, Math.min(LIMIT, walker.x + Math.sin(walker.h) * sp * dt));
+  walker.z = Math.max(-LIMIT, Math.min(LIMIT, walker.z + Math.cos(walker.h) * sp * dt));
+  if (world.isWater(walker.x, walker.z)){ walker.x = ox; walker.z = oz; }
+  const bc = world.clampBridge(walker.x, walker.z, 0.3); walker.x = bc.x; walker.z = bc.z;
+  walker.moving = Math.abs(sp) > 0.1; walker.speed = Math.abs(sp);
+  const c = world.collide(walker.x, walker.z, 0.3); walker.x = c.x; walker.z = c.z;
+  // running into a wall with a parcel in your arms knocks it
+  if (c.hit && run && Math.abs(sp) > 5 && carry && hazardT <= 0){ hazardT = 0.8; hurt(6, 'Bumped a wall while running'); }
+  hazardT -= dt;
+  const hz = world.hazard(walker.x, walker.z, 0.3);
+  if (hz && !hz.soft){ walker.x += hz.px; walker.z += hz.pz; if (hazardT <= 0){ hazardT = 1; hurt(hz.dmg * 0.6, 'Knocked over by ' + hz.by); } }
+  else if (hz){ walker.x += hz.px * 0.3; walker.z += hz.pz * 0.3; }
+  // the parked scooter stays where it was left
+  me.v = 0; me.roll += (0 - me.roll) * Math.min(1, dt * 8);
+}
+
+// ---------------- camera ----------------
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+function updateCamera(dt){
+  // on a vehicle: chase camera; on foot: a closer camera behind the walker; riding along in a truck: the truck's camera
+  const tr = aboard && crew ? others.get(crew.driver) : null;
+  const foot = onFoot && !tr, rv = tr || me, K = rv.K;
+  const f = tr || (foot ? walker : me);
+  const fx = Math.sin(f.h), fz = Math.cos(f.h);
+  const back = foot ? 5 : K.cam + Math.max(0, rv.v - K.cruise) * 0.12;
+  const fy = f.y ?? 0;
+  camPos.set(f.x - fx * back, fy + (foot ? 3.1 : K.camY), f.z - fz * back);
+  // keep the camera out of buildings: move it in towards the rider until the spot is clear
+  for (let k = 1; k > 0.25; k -= 0.08){
+    const px = f.x + (camPos.x - f.x) * k, pz = f.z + (camPos.z - f.z) * k;
+    if (!world.collide(px, pz, 0.35).hit || k <= 0.33){ camPos.x = px; camPos.z = pz; if (k < 1) camPos.y += (1 - k) * 1.2; break; }
+  }
+  camPos.y = Math.max(camPos.y, world.surfaceY(camPos.x, camPos.z) + 1.2);      // never under a hill
+  camera.position.lerp(camPos, Math.min(1, dt * 6));
+  camLook.set(f.x + fx * 3, fy + (foot ? 0.9 : 1.0), f.z + fz * 3);
+  camera.lookAt(camLook);
+  const fov = 60 + Math.max(0, rv.v - K.cruise) * 0.8;
+  if (Math.abs(camera.fov - fov) > 0.1){ camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+}
+
+// =====================================================================
+//  HOST: runs the rules (also used for solo practice, with no network)
+// =====================================================================
+let peer = null, isHost = false, myId = 'me', roomCode = '', hostConn = null;
+const conns = new Map();
+const H = {
+  phase: 'free', rd: 0,
+  pk: SHOPS.map(() => ({ avail: true, cd: 0 })),
+  vend: VENDING.map(() => 0),
+  bananas: [], nextBan: 1,
+  players: new Map(),    // id -> {name, look, s:[x,z,h,roll,v], score, carry, dest, t0, ghost, shield}
+  rams: new Map(),
+};
+// a customer's house 45–170 m from the shop (index into HOUSES, the same list on every player's side)
+const randHouse = (from) => {
+  const ok = HOUSES.map((h, i) => [h, i]).filter(([h]) => { const d = dist(h.x, h.z, from.x, from.z); return d > 45 && d < 170; });
+  const list = ok.length ? ok : HOUSES.map((h, i) => [h, i]);
+  return list[Math.random() * list.length | 0][1];
+};
+function sendTo(id, msg){ if (id === myId) fromHost(msg); else { const c = conns.get(id); if (c?.open) c.send(msg); } }
+function broadcast(msg){ fromHost(msg); for (const c of conns.values()) if (c.open) c.send(msg); }
+function event(text){ broadcast({ t: 'ev', text }); }
+function startRound(){
+  H.phase = 'play'; H.rd++;
+  H.bananas = []; H.pk.forEach(p => { p.avail = true; p.cd = 0; }); H.vend = H.vend.map(() => 0);
+  for (const p of H.players.values()){ p.score = 0; p.carry = null; }
+  event('Shops are open. Walk up to a counter and pick an order!');
+}
+function addPlayer(id, name, lk){ H.players.set(id, { name, look: lk, s: [world.spawn.x, world.spawn.z, world.spawn.h, 0, 0], score: 0, carry: null, ghost: 0, shield: 0 }); }
+function handle(id, d){
+  const p = H.players.get(id);
+  if (!p) return;
+  const [x, z] = p.s;
+  const foot = p.w ? [p.w[0], p.w[1]] : null;      // pickups and hand-overs happen on foot
+  if (d.t === 'me' && Array.isArray(d.s)){ p.s = d.s.slice(0, 5).map(Number); p.ghost = d.g ? 1 : 0; p.shield = d.sh ? 1 : 0;
+    p.w = Array.isArray(d.w) && d.w.length === 4 && d.w.every(Number.isFinite) ? d.w.map(Number) : null;
+    const dr = d.cr && H.players.get(String(d.cr)); p.crew = dr && dr !== p && dr.look?.kind === 'truck' ? String(d.cr) : null; p.ab = p.crew && d.ab ? 1 : 0; }
+  else if (d.t === 'chat'){ const m = String(d.m || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (m && !(p.chatT > now() - 0.5)){ p.chatT = now(); broadcast({ t: 'say', id, name: p.name, m }); } }
+  else if (d.t === 'look' && d.look){ const lk = d.look; p.look = { body: String(lk.body), trim: String(lk.trim), box: String(lk.box), kind: KINDS[lk.kind] ? String(lk.kind) : 'bicycle', char: CHARACTERS[lk.char] ? String(lk.char) : 'classic' }; }
+  else if (d.t === 'pick' && H.phase === 'play' && !p.carry && !(p.look?.kind === 'truck' && !p.crew)){    // truck drivers drive, their helper carries
+    const i = d.shop | 0, s = SHOPS[i], k = H.pk[i];
+    if (s && k.avail && foot && dist(foot[0], foot[1], s.x, s.z) < DOOR_R + 1.5){
+      k.avail = false; k.cd = 3;
+      const home = randHouse(s);
+      const item = Math.max(0, Math.min(2, d.item | 0)), o = order(s.key, item);
+      p.carry = s.key; p.item = item; p.dest = home; p.t0 = now(); p.deadline = p.t0 + o.limit;
+      sendTo(id, { t: 'got', type: s.key, item, home, shop: i, limit: o.limit });
+    }
+  } else if (d.t === 'drop' && p.carry && p.dest != null && foot && HOUSES[p.dest] && dist(foot[0], foot[1], HOUSES[p.dest].x, HOUSES[p.dest].z) < DOOR_R + 1.5){
+    const info = order(p.carry, p.item), hp = Math.max(0, Math.min(100, Number(d.hp) || 0)), secs = now() - p.t0;
+    // price times how intact it is, plus a tip for time left on the clock
+    let pay = info.pay * hp / 100 + info.pay * 0.35 * Math.max(0, 1 - secs / info.limit);
+    pay = Math.round(pay);
+    const dr = p.crew && H.players.get(p.crew);
+    if (dr && dr.look?.kind === 'truck'){
+      // a truck crew earns more, shared between the driver and the helper
+      const all = Math.round(pay * TRUCK_BONUS), half = Math.round(all / 2);
+      p.score += half; dr.score += all - half;
+      sendTo(id, { t: 'paid', n: half }); sendTo(p.crew, { t: 'paid', n: all - half });
+      event(`${dr.name} and ${p.name} delivered the ${info.label.toLowerCase()} by truck · +${half} coins each`);
+    } else {
+      p.score += pay; sendTo(id, { t: 'paid', n: pay });
+      event(`${p.name} delivered the ${info.label.toLowerCase()} · +${pay} coins`);
+    }
+    p.carry = null; p.dest = null;
+  } else if (d.t === 'broke' && p.carry){
+    event(`${p.name}'s ${order(p.carry, p.item).label.toLowerCase()} broke`);
+    p.carry = null; p.dest = null;
+  } else if (d.t === 'vend' && H.phase === 'play'){
+    const i = d.m | 0, v = VENDING[i];
+    if (v && H.vend[i] <= 0 && dist(x, z, v[0], v[1]) < ZONE_R + 2.5){
+      H.vend[i] = 15;
+      sendTo(id, { t: 'item', kind: ITEMS[Math.random() * ITEMS.length | 0] });
+    }
+  } else if (d.t === 'ban' && H.phase === 'play'){
+    if (H.bananas.length < 30) H.bananas.push([H.nextBan++, +Number(d.x).toFixed(2), +Number(d.z).toFixed(2)]);
+  } else if (d.t === 'slip'){
+    const b = H.bananas.findIndex(b => b[0] === d.b);
+    if (b >= 0){ H.bananas.splice(b, 1); event(`${p.name} slipped on a banana peel`); }
+  }
+}
+function hostTick(dt){
+  // an order not delivered in time is cancelled by the customer
+  for (const [id, p] of H.players) if (p.carry && now() > p.deadline + 0.5){
+    event(`${p.name} ran out of time · the customer cancelled the ${order(p.carry, p.item).label.toLowerCase()}`);
+    sendTo(id, { t: 'late' }); p.carry = null; p.dest = null;
+  }
+  H.pk.forEach(k => { if (!k.avail && (k.cd -= dt) <= 0) k.avail = true; });
+  H.vend = H.vend.map(v => Math.max(0, v - dt));
+  // ramming: the rider driving into the other one damages the other's package
+  const list = [...H.players.entries()];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++){
+    const [ia, a] = list[i], [ib, b] = list[j];
+    const dx = b.s[0] - a.s[0], dz = b.s[1] - a.s[1], dd = Math.hypot(dx, dz);
+    if (dd > 1.6 || dd < 0.01 || a.ghost || b.ghost) continue;
+    const key = ia < ib ? ia + '|' + ib : ib + '|' + ia, t = now();
+    if ((H.rams.get(key) || 0) > t) continue;
+    const da = (Math.sin(a.s[2]) * dx + Math.cos(a.s[2]) * dz) / dd, db = -(Math.sin(b.s[2]) * dx + Math.cos(b.s[2]) * dz) / dd;
+    const aRams = da >= db;
+    const [rid, r, vid, v] = aRams ? [ia, a, ib, b] : [ib, b, ia, a];
+    if (Math.abs(r.s[4]) < 3) continue;
+    H.rams.set(key, t + 1);
+    const nx = (aRams ? dx : -dx) / dd, nz = (aRams ? dz : -dz) / dd;
+    sendTo(vid, { t: 'rammed', dmg: 10 + Math.abs(r.s[4]) * 1.2, px: nx, pz: nz, by: r.name });
+    if (v.carry) event(`${r.name} rammed ${v.name}`);
+  }
+  const snap = {
+    t: 'all', ph: H.phase, rd: H.rd,
+    p: [...H.players.entries()].map(([id, p]) => [id, p.name, p.look, p.s, p.score, p.carry, p.ghost, p.shield, p.w || 0, p.crew || 0, p.ab || 0, p.dest ?? -1]),
+    pk: H.pk.map(k => k.avail ? 1 : 0), vd: H.vend.map(v => v > 0 ? 0 : 1), ban: H.bananas,
+  };
+  broadcast(snap);
+}
+
+function makeCode(){ const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.random() * a.length | 0]; return s; }
+function createRoom(tries = 0){
+  showErr(''); busy(true);
+  roomCode = makeCode();
+  peer = new Peer(PREFIX + roomCode);
+  peer.on('open', id => {
+    isHost = true; myId = id;
+    history.replaceState(null, '', '?room=' + roomCode);
+    startGame(); startRound();
+  });
+  peer.on('connection', conn => {
+    conn.on('data', d => {
+      if (!d || typeof d !== 'object') return;
+      if (d.t === 'hello'){
+        if (H.players.size >= 6){ conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
+        conns.set(conn.peer, conn);
+        const lk = d.look || {};
+        addPlayer(conn.peer, String(d.name || 'Rider').slice(0, 14), { body: String(lk.body), trim: String(lk.trim), box: String(lk.box), kind: KINDS[lk.kind] ? String(lk.kind) : 'bicycle', char: CHARACTERS[lk.char] ? String(lk.char) : 'classic' });
+        conn.send({ t: 'welcome' });
+        event(`${H.players.get(conn.peer).name} joined`);
+      } else handle(conn.peer, d);
+    });
+    const drop = () => { const p = H.players.get(conn.peer); if (p){ H.players.delete(conn.peer); event(`${p.name} left`); } conns.delete(conn.peer); };
+    conn.on('close', drop); conn.on('error', drop);
+  });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && tries < 3){ peer.destroy(); createRoom(tries + 1); return; }
+    if (!playing){ busy(false); showErr('Could not create a room (' + e.type + ').'); }
+  });
+}
+function joinRoom(code){
+  code = code.trim().toUpperCase();
+  if (code.length < 4) return showErr('Enter the room code.');
+  showErr(''); busy(true); roomCode = code;
+  peer = new Peer();
+  peer.on('open', id => {
+    myId = id;
+    hostConn = peer.connect(PREFIX + code, { reliable: true });
+    const t = setTimeout(() => { if (!playing){ busy(false); showErr('Room not found or not answering.'); } }, 10000);
+    hostConn.on('open', () => hostConn.send({ t: 'hello', name: myName(), look }));
+    hostConn.on('data', d => {
+      if (d.t === 'welcome'){ clearTimeout(t); history.replaceState(null, '', '?room=' + code); startGame(); }
+      else if (d.t === 'full'){ busy(false); showErr('That room is full (6 riders).'); }
+      else fromHost(d);
+    });
+    hostConn.on('close', () => { if (playing) $('ended').style.display = 'flex'; });
+  });
+  peer.on('error', e => { busy(false); showErr(e.type === 'peer-unavailable' ? 'Room "' + code + '" not found.' : 'Connection error (' + e.type + ').'); });
+}
+function toHost(msg){ if (isHost) handle(myId, msg); else if (hostConn?.open) hostConn.send(msg); }
+
+// =====================================================================
+//  EVERYONE: what the host tells us
+// =====================================================================
+const others = new Map();
+let S = { ph: 'free', rd: 0, pk: SHOPS.map(() => 1), vd: VENDING.map(() => 1), ban: [], p: [] };
+let lastRd = 0, lastPhase = '';
+function fromHost(d){
+  if (d.t === 'all') applySnap(d);
+  else if (d.t === 'ev') feed(d.text);
+  else if (d.t === 'say' && typeof d.m === 'string'){ chatLine(String(d.name || '?').slice(0, 14), d.m.slice(0, 120)); showBubble(d.id, d.m.slice(0, 120)); }
+  else if (d.t === 'got' && HOUSES[d.home] && order(d.type, d.item)){ const h = HOUSES[d.home], o = order(d.type, d.item); carry = { type: d.type, item: d.item, label: o.label, frag: o.frag, pay: o.pay, home: d.home, dest: [h.x, h.z], hp: 100, shop: d.shop, deadline: now() + (d.limit || o.limit) }; closeMenu(); feed(`Order: ${o.label} · ${o.pay} coins · the clock is running!`); }
+  else if (d.t === 'late'){ carry = null; }
+  else if (d.t === 'paid'){ wallet.coins += Math.max(0, d.n | 0); saveWallet(); }
+  else if (d.t === 'item'){ item = d.kind; feed('Got ' + ITEM_LABEL[d.kind] + (isTouch ? ' · tap ITEM' : ' · press Space')); }
+  else if (d.t === 'rammed'){
+    me.v *= 0.4; me.x += d.px * 0.9; me.z += d.pz * 0.9;
+    hurt(d.dmg, `${d.by} rammed you`);
+  }
+}
+function applySnap(s){
+  S = s;
+  if (s.rd !== lastRd){ lastRd = s.rd; carry = null; item = null; shield = { hits: 0, until: 0 }; }
+  if (s.ph !== lastPhase){
+    lastPhase = s.ph;
+    if (s.ph === 'podium') showPodium(s.p);
+    else $('podium').style.display = 'none';
+  }
+  const seen = new Set();
+  let rows = '';
+  for (const [id, name, lk, st, score, c] of [...s.p].sort((a, b) => b[4] - a[4])){
+    rows += `<div class="${id === myId ? 'me' : ''}"><span><i style="background:${okColour(lk?.body) ? lk.body : '#999'}"></i>${esc(name)}${c ? ' · ' + esc(SHOP_NAMES[c] ? 'on a delivery' : '') : ''}</span><b>${score | 0}</b></div>`;
+  }
+  $('board').innerHTML = rows;
+  for (const [id, name, lk, st, , , ghost, sh, wk] of s.p){
+    if (id === myId) continue;
+    seen.add(id);
+    let r = others.get(id);
+    const key = JSON.stringify(lk || {});
+    if (r && r.key !== key){ scene.remove(r.root); if (r.walker) scene.remove(r.walker.g); others.delete(id); r = null; }   // they changed character or vehicle
+    if (!r){ r = makeRider(lk || {}, name, true); r.key = key; [r.x, r.z, r.h] = st; others.set(id, r); }
+    [r.tx, r.tz, r.th, r.troll, r.v] = st;
+    r.walk = Array.isArray(wk) ? wk : null;
+    if (r.walk && !r.walker){ r.walker = makeWalker(lk, name, true); [r.walker.x, r.walker.z, r.walker.h] = r.walk; }
+    if (r.rider) r.rider.visible = !r.walk;
+    setGhost(r, !!ghost); r.bubble.visible = !!sh;
+  }
+  for (const [id, r] of others) if (!seen.has(id)){ scene.remove(r.root); if (r.walker) scene.remove(r.walker.g); others.delete(id); }
+  shopMarkers.forEach((m, i) => { const on = s.ph === 'play' && s.pk[i]; m.beam.visible = on; m.ring.material.opacity = on ? 0.85 : 0.25; setLabelIf(m, on ? `${SHOPS[i].name} · menu` : 'Restocking…'); });
+  vendMarkers.forEach((m, i) => { const on = s.ph === 'play' && s.vd[i]; m.beam.visible = on; m.ring.material.opacity = on ? 0.85 : 0.25; setLabelIf(m, on ? 'Power-up' : 'Refilling…'); });
+  syncBananas(s.ban);
+}
+function setLabelIf(m, text){ if (m.text !== text){ m.text = text; setLabel(m.tag, text); } }
+function showPodium(list){
+  const sorted = [...list].sort((a, b) => b[4] - a[4]);
+  $('standings').innerHTML = sorted.map(([id, name, , , score]) => `<li>${esc(name)}${id === myId ? ' (you)' : ''} <b>${score | 0} coins</b></li>`).join('');
+  $('again').style.display = isHost ? 'block' : 'none';
+  $('waithost').style.display = isHost ? 'none' : 'block';
+  $('podium').style.display = 'flex';
+}
+$('again').onclick = () => { if (isHost) startRound(); };
+$('start').onclick = () => { if (isHost) startRound(); };
+function feed(text){
+  const d = document.createElement('div'); d.textContent = text; $('feed').appendChild(d);
+  setTimeout(() => d.remove(), 4500);
+  while ($('feed').children.length > 4) $('feed').firstChild.remove();
+}
+$('copy').onclick = () => {
+  const link = location.origin + location.pathname + '?room=' + roomCode;
+  navigator.clipboard.writeText(link).then(() => { $('copy').textContent = 'Copied!'; setTimeout(() => $('copy').textContent = 'Copy invite', 1500); }, () => { $('copy').textContent = roomCode; });
+};
+
+// ---------------- per-frame rules on my side ----------------
+function sendState(){
+  const t = now();
+  toHost({ t: 'me', s: [+me.x.toFixed(2), +me.z.toFixed(2), +me.h.toFixed(3), +me.roll.toFixed(3), +me.v.toFixed(2)], g: ghostUntil > t ? 1 : 0, sh: shield.hits > 0 && shield.until > t ? 1 : 0,
+    w: onFoot && !aboard ? [+walker.x.toFixed(2), +walker.z.toFixed(2), +walker.h.toFixed(3), walker.sit ? 2 : walker.moving ? 1 : 0] : 0, cr: crew ? crew.driver : 0, ab: aboard ? 1 : 0 });
+}
+// a request always goes right after my latest position, so the host checks where I really am
+function ask(msg){ sendState(); toHost(msg); }
+// ---------------- shop menus ----------------
+let menuShop = -1;
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, '0')}`;
+function openMenu(i){
+  if (menuShop === i) return;
+  menuShop = i; const key = SHOPS[i].key;
+  $('menuname').textContent = SHOPS[i].name;
+  $('menu').querySelector('.mhead span').textContent = crew ? `Truck order · pays ${TRUCK_BONUS}× and is shared with your driver` : 'Pick one order · the clock starts when you take it';
+  $('menulist').innerHTML = MENU[key].map((_, k) => { const o = order(key, k); const care = o.frag >= 1.8 ? 'Very fragile' : o.frag >= 1.1 ? 'Fragile' : 'Sturdy';
+    return `<button data-k="${k}"><span class="n">${isTouch ? '' : k + 1}</span><span>${esc(o.label)}<small>${care}</small></span><span class="p">${o.pay} coins</span><span class="t">⏱ ${mmss(o.limit)}</span></button>`; }).join('');
+  $('menulist').querySelectorAll('button').forEach(b => b.onclick = () => chooseOrder(+b.dataset.k));
+  $('menu').style.display = 'block';
+}
+function closeMenu(){ if (menuShop < 0) return; menuShop = -1; $('menu').style.display = 'none'; }
+function chooseOrder(k){ if (menuShop < 0 || carry || !throttle('pick', 0.5)) return; ask({ t: 'pick', shop: menuShop, item: k }); }
+function myRules(){
+  if (S.ph !== 'play' || carry || !onFoot) closeMenu();
+  if (S.ph !== 'play') return;
+  const t = now();
+  // on foot: walk up to a shop counter to collect a parcel, and up to the customer's door to hand it over
+  if (onFoot){
+    if (aboard){ closeMenu(); return; }
+    if (!carry){
+      let at = -1; SHOPS.forEach((s, i) => { if (S.pk[i] && dist(walker.x, walker.z, s.x, s.z) < DOOR_R + 0.6) at = i; });
+      if (at >= 0 && me.kind === 'truck' && !crew){ closeMenu(); if (throttle('trucknote', 6)) feed('Truck drivers drive · your helper carries the orders'); }
+      else if (at >= 0) openMenu(at); else closeMenu();
+    } else if (dist(walker.x, walker.z, carry.dest[0], carry.dest[1]) < DOOR_R && throttle('drop', 0.4)){
+      ask({ t: 'drop', hp: Math.round(carry.hp) }); carry = null;
+    }
+    return;
+  }
+  // on the scooter: power-ups and banana peels
+  if (!item) VENDING.forEach(([x, z], i) => { if (S.vd[i] && dist(me.x, me.z, x, z) < ZONE_R && throttle('vend' + i, 1)) ask({ t: 'vend', m: i }); });
+  if (slipT <= 0 && ownBananaT < t && !(ghostUntil > t)){
+    for (const [id, x, z] of S.ban) if (dist(me.x, me.z, x, z) < 1.3){ ask({ t: 'slip', b: id }); slipT = 0.9; me.v *= 0.35; hurt(12, 'Slipped on a banana'); break; }
+  }
+}
+function updateHud(){
+  const t = now();
+  // the clock only runs while you carry an order
+  const left = carry ? carry.deadline - t : 0;
+  $('timer').textContent = carry ? '⏱ ' + mmss(left) : walkTest ? 'Free ride' : S.ph === 'play' ? 'No order' : 'Free ride';
+  $('timer').classList.toggle('low', !!carry && left < 20);
+  $('phase').textContent = S.ph === 'free' ? (isHost ? '' : '· waiting for host') : '';
+  $('start').style.display = isHost && S.ph === 'free' ? 'inline-block' : 'none';
+  $('kmh').textContent = Math.round((onFoot ? walker.speed || 0 : Math.abs(me.v)) * 3.6);
+  $('boostfill').style.width = (drinkUntil > t ? 100 : boost * 100).toFixed(0) + '%';
+  $('itemslot').style.display = item ? 'inline-block' : 'none';
+  $('itemslot').textContent = item ? ITEM_LABEL[item] : '';
+  // goal arrow: to my delivery house, or to the nearest shop with a package
+  let gx = null, gz = null, text = '';
+  const f = onFoot ? walker : me, getOff = isTouch ? 'tap EXIT' : 'press F', getOn = isTouch ? 'tap ENTER' : 'press F';
+  const myRide = (crew && others.get(crew.driver)) || me, toScooter = dist(walker.x, walker.z, myRide.x, myRide.z);
+  if (S.ph === 'podium') text = 'Round over';
+  else if (walkTest || S.ph !== 'play'){
+    if (onFoot){ gx = me.x; gz = me.z; text = toScooter <= ENTER_DIST + 1 ? `${getOn[0].toUpperCase() + getOn.slice(1)} to ride` : `On foot · ${vehName().replace(/^your /, '')} ${Math.round(toScooter)} m`; }
+    else text = walkTest ? `Walk test · ${getOff} to get off` : S.ph !== 'play' ? (isHost ? 'Press Open shops to start taking orders' : 'Waiting for the host to open the shops') : '';
+  }
+  else if (aboard){
+    // riding along in a truck as its helper
+    const d = carry ? dist(f.x, f.z, carry.dest[0], carry.dest[1]) : 0;
+    if (carry){ [gx, gz] = carry.dest; text = d < 16 ? `Hop out (${getOff}) and walk the ${carry.label.toLowerCase()} to the customer` : `Your driver is taking you to the customer · ${Math.round(d)} m`; }
+    else {
+      let best = 1e9, bs = null; SHOPS.forEach((s, i) => { const dd = dist(f.x, f.z, s.x, s.z); if (S.pk[i] && dd < best){ best = dd; bs = s; } });
+      if (bs){ gx = bs.x; gz = bs.z; text = best < 18 ? `Hop out (${getOff}) and walk to the ${bs.name.toLowerCase()} counter` : `Ask your driver for the ${bs.name.toLowerCase()} · ${Math.round(best)} m`; }
+      else text = 'Shops are restocking…';
+    }
+  }
+  else if (me.kind === 'truck' && !onFoot && !crew){
+    // driving a truck: my helper carries the orders, I drive them to the shops and the customers
+    const hp = S.p.find(e => e[9] === myId);
+    if (!hp) text = roomCode || hostConn ? 'Your truck needs a helper · another player walks up to it and presses F' : 'The truck needs a second player · Create room and invite a friend';
+    else if (!hp[10]){ [gx, gz] = [hp[8]?.[0] ?? me.x, hp[8]?.[1] ?? me.z]; text = `${hp[1]} is on foot · wait for them to hop back in`; }
+    else if (hp[5] && HOUSES[hp[11]]){ const h = HOUSES[hp[11]], d = dist(me.x, me.z, h.x, h.z); [gx, gz] = [h.x, h.z]; text = d < 14 ? `Stop here · ${hp[1]} walks it to the door` : `Drive ${hp[1]} to the customer · ${Math.round(d)} m`; }
+    else { let best = 1e9, bs = null; SHOPS.forEach((s, i) => { const dd = dist(me.x, me.z, s.x, s.z); if (S.pk[i] && dd < best){ best = dd; bs = s; } });
+      if (bs){ gx = bs.x; gz = bs.z; text = best < 16 ? `Stop here · ${hp[1]} picks an order` : `Drive ${hp[1]} to the ${bs.name.toLowerCase()} · ${Math.round(best)} m`; } else text = 'Shops are restocking…'; }
+  }
+  else if (carry){
+    const d = dist(f.x, f.z, carry.dest[0], carry.dest[1]), who = `the customer`;
+    [gx, gz] = carry.dest;
+    if (!onFoot) text = d < 14 ? `Park here and ${getOff} · walk the ${carry.label.toLowerCase()} to ${who}` : `Deliver the ${carry.label.toLowerCase()} · ${Math.round(d)} m`;
+    else if (d < 40) text = `Walk it to ${who} at the door · ${Math.round(d)} m`;
+    else { gx = myRide.x; gz = myRide.z; text = toScooter <= ENTER_DIST + 1 ? `${getOn[0].toUpperCase() + getOn.slice(1)} to ride to ${who}` : `Carry it back to ${vehName()} · ${Math.round(toScooter)} m`; }
+  }
+  else {
+    let best = 1e9, bs = null;
+    SHOPS.forEach((s, i) => { const d = dist(f.x, f.z, s.x, s.z); if (S.pk[i] && d < best){ best = d; bs = s; } });
+    if (!bs) text = 'Shops are restocking…';
+    else {
+      gx = bs.x; gz = bs.z;
+      if (onFoot) text = best < 40 ? `Walk to the counter of the ${bs.name.toLowerCase()} · ${Math.round(best)} m` : (() => { gx = myRide.x; gz = myRide.z; return `Back to ${vehName()} · ${Math.round(toScooter)} m`; })();
+      else text = best < 16 ? `Park here and ${getOff} · walk to the ${bs.name.toLowerCase()} counter for the menu` : `Pick up at the ${bs.name.toLowerCase()} · ${Math.round(best)} m`;
+    }
+  }
+  if (menuShop >= 0 && !carry) text = isTouch ? 'Tap an order to take it' : 'Pick an order · press 1, 2 or 3 or click it';
+  if (onFoot && !aboard){ const On = getOn[0].toUpperCase() + getOn.slice(1);
+    if (walker.sit) text = `Enjoying the view · ${On} or walk to stand up`;
+    else if (menuShop < 0 && nearBench(walker.x, walker.z) && dist(walker.x, walker.z, me.x, me.z) > ENTER_DIST + (me.K.r - 0.7)) text = `${On} to sit on the bench`; }
+  $('goaltext').textContent = text;
+  if (gx !== null){
+    let rel = Math.atan2(gx - f.x, gz - f.z) - f.h;
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    $('arrow').style.transform = `rotate(${-rel}rad)`; $('arrow').style.visibility = 'visible';
+  } else $('arrow').style.visibility = 'hidden';
+  destMarker.g.visible = !!carry;
+  if (carry) destMarker.g.position.set(carry.dest[0], world.surfaceY(carry.dest[0], carry.dest[1]), carry.dest[1]);
+  showCustomer(carry && S.ph === 'play' ? carry : null);
+  shopMarkers.forEach((m, i) => { m.beam.visible = S.ph === 'play' && !!S.pk[i] && dist(f.x, f.z, SHOPS[i].x, SHOPS[i].z) > 9; });
+  holdParcel(walker, carry && onFoot ? carry.type : '');
+  // time of day and season
+  if (dayNow){ const t = `${dayNow.season[0].toUpperCase() + dayNow.season.slice(1)} · ${dayNow.phase} · ${dayNow.clock}`; if ($('daychip').textContent !== t) $('daychip').textContent = t; }
+  drawMinimap(gx, gz);
+  $('pkg').style.display = carry ? 'flex' : 'none';
+  if (carry){
+    const hp = Math.max(0, carry.hp);
+    $('pkgname').textContent = carry.label;
+    $('hpfill').style.width = hp + '%';
+    $('hpfill').style.background = hp > 60 ? '#6cc07a' : hp > 30 ? '#f2c94c' : '#e8504a';
+    $('hpnum').textContent = Math.round(hp) + '%';
+  }
+}
+
+// ---------------- minimap (whole valley, north up) ----------------
+const MM = isTouch ? 104 : 150, MMR = LIMIT + 8;
+const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = MM * 2;
+{
+  const g = mmBase.getContext('2d'), k = MM / MMR, P = (x, z) => [MM + x * k, MM + z * k];
+  g.fillStyle = '#a8c97f'; g.fillRect(0, 0, MM * 2, MM * 2);
+  g.fillStyle = '#7fa860'; g.beginPath(); g.arc(...P(world.hill.x, world.hill.z), world.hill.r * k, 0, 7); g.fill();
+  const line = (path, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); path.forEach(([x, z], i) => (i ? g.lineTo : g.moveTo).call(g, ...P(x, z))); g.stroke(); };
+  line(world.river, world.riverHalf * 2 * k + 1, '#4f9cc4');
+  line([[-200, world.railZ], [200, world.railZ]], 1.5, '#7a7470');
+  for (const r of world.roads) line(r.path, Math.max(2, r.half * 2 * k), r.style === 'asphalt' ? '#55585e' : '#e6d3b0');
+}
+const mm = $('minimap'); mm.width = mm.height = MM * 2; mm.style.width = mm.style.height = MM + 'px';
+let mmT = 0;
+function drawMinimap(gx, gz){
+  if ((mmT += 1) % 4) return;
+  const g = mm.getContext('2d'), k = MM / MMR, P = (x, z) => [MM + x * k, MM + z * k];
+  g.drawImage(mmBase, 0, 0);
+  const dot = (x, z, r, c, ring) => { g.fillStyle = c; g.beginPath(); g.arc(...P(x, z), r, 0, 7); g.fill(); if (ring){ g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); } };
+  SHOPS.forEach((s, i) => dot(s.x, s.z, 5, S.pk[i] ? '#f29a38' : '#c9b8a0', true));
+  for (const r of others.values()) dot(r.x, r.z, 4, '#ffffff');
+  if (carry) dot(carry.dest[0], carry.dest[1], 6, '#6cc07a', true);
+  if (onFoot) dot(me.x, me.z, 4, '#3b2a22');
+  const f = onFoot ? walker : me, [px, pz] = P(f.x, f.z);
+  g.save(); g.translate(px, pz); g.rotate(-f.h + Math.PI);
+  g.fillStyle = '#c8423c'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 7); g.lineTo(0, 3); g.lineTo(-7, 7); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+}
+
+// ---------------- free camera: fly around and look at the world (the game waits while you do) ----------------
+let freeCam = null;            // { x, y, z, yaw, pitch }
+const fcKeys = { up: 0, down: 0 };
+function toggleFreeCam(){
+  if (!playing) return;
+  if (freeCam){ freeCam = null; document.body.classList.remove('freecam'); $('cambtn').classList.remove('on'); return; }
+  const d = new THREE.Vector3(); camera.getWorldDirection(d);
+  freeCam = { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(Math.max(-1, Math.min(1, d.y))) };
+  me.v = 0; for (const k in keys) keys[k] = 0;
+  document.body.classList.add('freecam'); $('cambtn').classList.add('on');
+  feed(isTouch ? 'Free camera · stick moves, drag to look, ▲▼ up and down, CAM to go back' : 'Free camera · WASD move · drag the mouse to look · E up, Q down · Shift fast · C to go back');
+}
+function stepFreeCam(dt){
+  const f = freeCam;
+  const fwd = Math.max(-1, Math.min(1, (keys.gas - keys.brake) || touch.moveY)), str = Math.max(-1, Math.min(1, (keys.right - keys.left) || touch.steer));
+  const sp = (keys.boost || touch.boost ? 45 : 14) * dt, cp = Math.cos(f.pitch);
+  const fx = Math.sin(f.yaw) * cp, fy = Math.sin(f.pitch), fz = Math.cos(f.yaw) * cp, rx = -Math.cos(f.yaw), rz = Math.sin(f.yaw);
+  f.x += (fx * fwd + rx * str) * sp; f.z += (fz * fwd + rz * str) * sp; f.y += (fy * fwd + (fcKeys.up - fcKeys.down)) * sp;
+  f.x = Math.max(-280, Math.min(280, f.x)); f.z = Math.max(-280, Math.min(280, f.z));
+  f.y = Math.min(200, Math.max(world.surfaceY(f.x, f.z) + 0.5, f.y));
+  camera.position.set(f.x, f.y, f.z); camera.lookAt(f.x + fx, f.y + fy, f.z + fz);
+  if (Math.abs(camera.fov - 60) > 0.1){ camera.fov = 60; camera.updateProjectionMatrix(); }
+}
+{ // drag to look (mouse or a finger anywhere off the joystick and buttons)
+  let id = null, px = 0, py = 0;
+  const cv = renderer.domElement;
+  cv.addEventListener('pointerdown', e => { if (!freeCam) return; id = e.pointerId; px = e.clientX; py = e.clientY; try { cv.setPointerCapture(id); } catch {} });
+  cv.addEventListener('pointermove', e => { if (!freeCam || e.pointerId !== id) return;
+    freeCam.yaw -= (e.clientX - px) * 0.0045; freeCam.pitch = Math.max(-1.45, Math.min(1.45, freeCam.pitch - (e.clientY - py) * 0.0045)); px = e.clientX; py = e.clientY; });
+  const up = e => { if (e.pointerId === id) id = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  for (const [b, k] of [['fcup', 'up'], ['fcdown', 'down']]){
+    $(b).addEventListener('pointerdown', e => { fcKeys[k] = 1; e.preventDefault(); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $(b).addEventListener(ev, () => fcKeys[k] = 0);
+  }
+  $('cambtn').onclick = () => toggleFreeCam();
+}
+
+// ---------------- room chat ----------------
+function chatLine(name, text){
+  const d = document.createElement('div'); d.innerHTML = `<b>${esc(name)}</b> ${esc(text)}`; $('chatlog').appendChild(d);
+  while ($('chatlog').children.length > 7) $('chatlog').firstChild.remove();
+  setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, 20000);
+}
+function chatOpen(){ return $('chatin').style.display === 'block'; }
+function openChat(){ if (!playing) return; for (const k in keys) keys[k] = 0; $('chatin').style.display = 'block'; $('chatin').focus(); }
+function closeChat(){ $('chatin').value = ''; $('chatin').style.display = 'none'; $('chatin').blur(); }
+$('chatin').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter'){ const m = $('chatin').value.trim(); if (m) toHost({ t: 'chat', m: m.slice(0, 120) }); closeChat(); e.preventDefault(); }
+  else if (e.key === 'Escape') closeChat();
+});
+$('chatbtn').onclick = () => chatOpen() ? closeChat() : openChat();
+if (isTouch){ $('chat').style.bottom = 'auto'; $('chat').style.top = '34%'; }
+// a speech bubble over the rider who spoke, for a few seconds
+function bubbleTex(text){
+  const t = text.length > 38 ? text.slice(0, 37) + '…' : text;
+  return canvasTex(512, 96, g => {
+    g.font = 'bold 34px system-ui'; const w = Math.min(500, g.measureText(t).width + 44);
+    g.fillStyle = '#fffaf2'; g.strokeStyle = '#3b2a22'; g.lineWidth = 4;
+    g.beginPath(); g.roundRect(256 - w / 2, 6, w, 66, 22); g.moveTo(244, 72); g.lineTo(256, 90); g.lineTo(268, 72); g.fill(); g.stroke();
+    g.fillStyle = '#3b2a22'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 256, 40);
+  });
+}
+function showBubble(id, text){
+  const r = id === myId ? null : others.get(id); if (!r) return;
+  if (r.say){ r.say.parent?.remove(r.say); r.say.material.map.dispose(); }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex(text), depthTest: false, toneMapped: false })); s.renderOrder = 11; s.scale.set(4, 0.75, 1);
+  r.say = s; r.sayUntil = now() + 6;
+}
+function placeBubbles(){
+  for (const r of others.values()){
+    if (!r.say) continue;
+    const host = r.walk && r.walker ? r.walker.g : r.root, y = r.walk ? 2.95 : r.kind === 'truck' ? 3.95 : r.kind === 'van' ? 3.4 : 2.95;
+    if (r.say.parent !== host){ r.say.parent?.remove(r.say); host.add(r.say); }
+    r.say.position.y = y;
+    if (now() > r.sayUntil){ host.remove(r.say); r.say.material.map.dispose(); r.say = null; }
+  }
+}
+
+// ---------------- benches: sit down and enjoy the view ----------------
+const SIT_DIST = 1.5;
+function nearBench(x, z){ let b = null, bd = SIT_DIST; for (const s of world.benches){ const d = dist(x, z, s.x, s.z); if (d < bd){ bd = d; b = s; } } return b; }
+function sitOn(w, b){ w.sit = b; w.x = b.x - Math.sin(b.h) * 0.08; w.z = b.z - Math.cos(b.h) * 0.08; w.h = b.h; w.moving = false; }
+
+// ---------------- start + main loop ----------------
+function startGame(){
+  store.set('pp-name', myName()); for (const k in look) store.set('pp-' + k, look[k]);
+  if (isHost) addPlayer(myId, myName(), { ...look });
+  me = makeRider(look, myName(), false);
+  walker = makeWalker(look, myName(), false);
+  // start in front of the post office, spread a little along the road
+  const sp = world.spawn, k = (Math.random() - 0.5) * 8;
+  me.x = sp.x + Math.sin(sp.h) * k; me.z = sp.z + Math.cos(sp.h) * k; me.h = sp.h;
+  // a headlight for riding at night
+  headlight = new THREE.SpotLight('#fff2d0', 0, 38, 0.55, 0.6, 1.2); headlight.position.set(0, 1.1, 0.6); headlight.target.position.set(0, 0, 12);
+  me.root.add(headlight, headlight.target);
+  playing = true; document.body.classList.add('playing');
+  $('lobby').style.display = 'none'; $('hud').style.display = 'block';
+  if (roomCode){ $('roomchip').style.display = 'block'; $('roomCode').textContent = roomCode; }
+}
+let headlight = null;
+// swap my character or vehicle in the middle of a game (from the Rider & garage menu)
+function rebuildMine(){
+  const keep = { x: me.x, z: me.z, h: me.h }; scene.remove(me.root);
+  me = makeRider(look, myName(), false); Object.assign(me, keep); me.root.add(headlight, headlight.target);
+  if (me.rider) me.rider.visible = !onFoot;
+  const w = { x: walker.x, z: walker.z, h: walker.h, vis: walker.g.visible }; scene.remove(walker.g);
+  walker = makeWalker(look, myName(), false); Object.assign(walker, { x: w.x, z: w.z, h: w.h }); walker.g.visible = w.vis;
+  toHost({ t: 'look', look: { ...look } });
+}
+let sendT = 0, hostT = 0;
+const clock = new THREE.Clock();
+let fpsT = 0, fpsN = 0;
+const focus = new THREE.Vector3();
+function frame(dt){
+  const T = wallClock();
+  world.update(T, dt, camera.position);
+  if (playing){
+    if (walker.sit && !freeCam && (keys.gas || keys.brake || keys.left || keys.right || Math.abs(touch.moveY) > 0.4)) standUp();
+    if (freeCam) stepFreeCam(dt); else if (aboard) rideAlong(); else if (onFoot){ if (!walker.sit) stepWalk(dt); poseWalker(walker, dt); } else stepMe(dt);
+    if (crew && !aboard && !others.get(crew.driver)) crew = null;
+    poseRider(me, dt); if (!freeCam) updateCamera(dt);
+    const t = now();
+    setGhost(me, ghostUntil > t);
+    me.bubble.visible = shield.hits > 0 && shield.until > t;
+    sendT += dt;
+    if (sendT > 0.066){ sendT = 0; sendState(); }
+    myRules();
+    for (const r of others.values()){
+      const k = Math.min(1, dt * 10);
+      r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k;
+      let dh = r.th - r.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      r.h += dh * k; r.roll += (r.troll - r.roll) * k;
+      poseRider(r, dt);
+      if (r.walker){
+        const w = r.walker; w.g.visible = !!r.walk;
+        if (r.walk){
+          w.x += (r.walk[0] - w.x) * k; w.z += (r.walk[1] - w.z) * k;
+          let dw = r.walk[2] - w.h; dw = Math.atan2(Math.sin(dw), Math.cos(dw)); w.h += dw * k;
+          w.moving = r.walk[3] === 1; w.sit = r.walk[3] === 2 ? (w.sit || nearBench(r.walk[0], r.walk[1])) : null; poseWalker(w, dt);
+        }
+      }
+    }
+    placeBubbles();
+    if (isHost){ hostT += dt; if (hostT > 0.066){ hostTick(hostT); hostT = 0; } }
+    if (customer) natureAnimate(customer, T);
+    if (freeCam) focus.set(freeCam.x, world.surfaceY(freeCam.x, freeCam.z), freeCam.z);
+    else { const f = onFoot ? walker : me; focus.set(f.x, f.y ?? 0, f.z); }
+  } else {
+    const t = clock.elapsedTime * 0.05;
+    camera.position.set(Math.sin(t) * 120, 45, Math.cos(t) * 120); camera.lookAt(0, 4, 0);
+    focus.set(0, 0, 0);
+  }
+  dayNow = sky.update(T, camera.position, focus, s => world.setSeason(s));
+  if (headlight) headlight.intensity = dayNow.night * (onFoot ? 0 : 60);
+  scene.environmentIntensity = 0.04 + 0.36 * dayNow.day;
+  renderer.toneMappingExposure = 0.85 + 0.15 * dayNow.day;
+  if (playing) updateHud();
+}
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(0.05, clock.getDelta());
+  frame(dt);
+  renderer.render(scene, camera);
+  fpsT += dt; fpsN++;
+  if (fpsT > 2){ const fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
+    // keep it smooth: lower the render resolution a little when frames drop, raise it again when there is room
+    if (fps < 45 && pixelRatio > 0.7){ pixelRatio = Math.max(0.7, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); }
+    else if (fps > 57 && pixelRatio < PR_MAX){ pixelRatio = Math.min(PR_MAX, pixelRatio + 0.1); renderer.setPixelRatio(pixelRatio); } }
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// test hooks
+window.__game = {
+  get me(){ return me; }, get carry(){ return carry; }, get item(){ return item; }, get S(){ return S; }, H, keys, touch, others,
+  get autoGas(){ return autoGas; },
+  sim(secs){ for (let i = 0; i < secs * 60; i++) frame(1 / 60); renderer.render(scene, camera); },
+  teleport(x, z, h){ me.x = x; me.z = z; if (h !== undefined) me.h = h; me.v = 0; },
+  useItem, toggleRide, get onFoot(){ return onFoot; }, get walker(){ return walker; }, world, renderer, sky, camera, scene,
+  toggleFreeCam, get freeCam(){ return freeCam; }, fcKeys, openChat, closeChat, nearBench, standUp,
+  get crew(){ return crew; }, get aboard(){ return aboard; }, wallet, handle, applySnap, makeRider, fromHost, openWardrobe, closeWardrobe,
+  setTime(minute, day = 0){ const T = Date.now() / 1000; timeShift = day * 2400 + minute * 60 - (T % 9600); }, get day(){ return dayNow; },
+};
+</script>
+</body>
+</html>

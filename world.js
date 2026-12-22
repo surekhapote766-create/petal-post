@@ -1,0 +1,544 @@
+// Petal Post — the world: a 300 m valley with a river, a pagoda hill, snowy mountains around it,
+// curvy asphalt roads and gravel lanes, and the approved village buildings, trees and NPCs along them.
+// Everything is placed from fixed seeds, so every player builds exactly the same village.
+// Static buildings are merged per 50 m chunk and material, so far chunks can be skipped cheaply.
+// NPCs, trucks and the train move from the shared wall clock, so every player sees them in the same place.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CREATORS as V, animate as animateVillage } from './models/village.js';
+import { CREATORS as FOOD, animate as animateFood } from './models/foodshops.js';
+import { CREATORS as SHRINE } from './models/shrine.js';
+Object.assign(V, FOOD); Object.assign(V, SHRINE);   // new torii, stone lanterns and pagoda replace the old ones everywhere
+import { CREATORS as P, animate as animateNpc } from './models/npcs.js';
+import { makeLand, landMesh, roadMesh, asphaltTexture, riverMesh, riverRocks, samplePath, WATER_Y, BED_Y, createGameTree, setTreeSeason, TREE_MATS } from './models/nature.js';
+
+export const LIMIT = 150;
+// footprints (half width, half depth, centre z offset) in each model's own space, facing +Z
+const FOOT = {
+  house: [2.6, 2.1, 0], shop: [2.6, 2.1, 0], sushiShop: [2.6, 2.1, 0], takoyakiStand: [2.6, 2.1, 0], wagashiShop: [2.6, 2.1, 0], izakaya: [2.6, 2.1, 0], postOffice: [3.6, 2.6, 0], shrine: [3.0, 2.7, 0.3], pagoda: [5.0, 5.0, 0], pavilion: [2.5, 2.5, 0], entrance: [0.6, 0.6, 0], rock: [0.9, 0.7, 0], bush: [0.5, 0.5, 0], steppingStone: [0.4, 0.4, 0],
+  yatai: [1.3, 0.75, 0], well: [0.85, 0.85, 0], station: [4.8, 1.55, 0], farmhouse: [3.1, 2.5, 0.3], bathhouse: [3.6, 2.6, 0],
+  bench: [1.0, 0.35, 0], stoneLantern: [0.45, 0.45, 0], sakura: [0.4, 0.4, 0], vendingMachine: [0.55, 0.45, 0],
+};
+function rng(seed){ let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// merge every mesh under root into one mesh per material, except parts under the named (animated) nodes
+function bake(root, keep = []){
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups = new Map(), drop = [];
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    for (let a = o; a && a !== root; a = a.parent) if (keep.includes(a.name)) return;
+    let g = o.geometry.clone();
+    if (g.index) g = g.toNonIndexed();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const k = o.material.uuid;
+    if (!groups.has(k)) groups.set(k, { m: o.material, list: [] });
+    groups.get(k).list.push(g); drop.push(o);
+  });
+  for (const o of drop) o.parent.remove(o);
+  const out = [];
+  for (const { m, list } of groups.values()){
+    const merged = new THREE.Mesh(mergeGeometries(list, false), m);
+    merged.castShadow = true; merged.receiveShadow = true;
+    merged.matrixAutoUpdate = false; merged.updateMatrix(); root.add(merged); out.push(merged);
+    list.forEach(x => x.dispose());
+  }
+  return out;
+}
+
+// ---------- the map ----------
+const RIVER = samplePath([[-280, -62], [-170, -50], [-120, -72], [-75, -55], [-35, -66], [0, -50], [40, -64], [85, -46], [125, -60], [280, -50]], 1);
+const RIVER_HALF = 2.8;
+const HILL = { x: -58, z: 60, h: 24, top: 32, r: 58 };   // the pagoda mountain: steep sides, a wide flat summit
+const PLAZA_R = 29;
+const TURN = 5.55;                                           // where the mountain road reaches the summit (angle round the mountain)
+const FC_D = PLAZA_R + 5.5, FCR = 6;                         // the paved forecourt outside the gate, on a level ledge
+const LEDGE = { x: HILL.x + Math.cos(TURN) * FC_D, z: HILL.z + Math.sin(TURN) * FC_D, h: HILL.h, top: FCR + 1.5, r: FCR + 20 };
+const RAIL_Z = -95;
+function nearestPt(path, x, z){ let b = 0, bd = 1e9; path.forEach(([px, pz], i) => { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd){ bd = d; b = i; } }); return path[b]; }
+function buildRoads(){
+  const R = [118, 112, 122, 115, 140, 140, 116, 110, 121, 113, 119, 111];
+  const ring = samplePath(R.map((r, i) => [Math.cos(i * Math.PI / 6) * r, Math.sin(i * Math.PI / 6) * r]), 1, true);
+  const snapEnds = (pts, a, b) => { if (a) pts[0] = nearestPt(a, ...pts[0]); if (b) pts[pts.length - 1] = nearestPt(b, ...pts[pts.length - 1]); return pts; };
+  const main = samplePath(snapEnds([[0, -113], [8, -85], [-4, -50], [6, -20], [-6, 15], [5, 50], [-3, 85], [0, 115]], ring, ring), 1);
+  const lane = samplePath(snapEnds([[-116, 0], [-80, 5], [-45, -2], [0, 4], [45, 12], [80, 0], [118, 0]], ring, ring), 1);
+  const north = samplePath(snapEnds([[-90, -80], [-55, -83], [-20, -77], [5, -79], [45, -85], [90, -80]], ring, ring), 1);
+  const east = samplePath(snapEnds([[55, 8], [62, 40], [48, 75], [55, 110]], lane, ring), 1);
+  // the mountain road: an asphalt road off the main road that spirals once round the pagoda mountain,
+  // climbing evenly to the gate on the summit, which faces back over the village
+  const invS = y => { let a = 0, b = 1; for (let k = 0; k < 30; k++){ const m = (a + b) / 2; if (m * m * (3 - 2 * m) < y) a = m; else b = m; } return (a + b) / 2; };
+  const climb = TURN - 0.3, spiral = [];
+  for (let th = 0; th <= TURN + 1e-6; th += 0.15){
+    const f = Math.min(1, th / climb), rad = HILL.top + 2 + invS(1 - f) * (HILL.r - HILL.top - 3);
+    spiral.push([HILL.x + Math.cos(th) * rad, HILL.z + Math.sin(th) * rad]);
+  }
+  const hill = samplePath(snapEnds([[4, HILL.z], ...spiral], main, null), 1);   // it ends in a paved forecourt outside the gate
+  return [
+    { name: 'ring', path: ring, half: 3.2, style: 'asphalt', loop: true },
+    { name: 'main', path: main, half: 3.2, style: 'asphalt' },
+    { name: 'lane', path: lane, half: 2.4, style: 'gravel' },
+    { name: 'north', path: north, half: 2.4, style: 'gravel' },
+    { name: 'east', path: east, half: 2.4, style: 'gravel' },
+    { name: 'hill', path: hill, half: 3.0, style: 'asphalt' },
+  ];
+}
+const PEAKS = (() => { const r = rng(21), out = []; for (let a = 0; a < Math.PI * 2; a += 0.33){ const d = 215 + r() * 70; out.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, h: 38 + r() * 42, r: 70 + r() * 30 }); } return out; })();
+
+// position on a sampled path at arc length s (paths are sampled every ~1 m), offset sideways
+function along(path, s, off = 0, loop = false){
+  const n = path.length - 1;
+  s = loop ? ((s % n) + n) % n : Math.max(0, Math.min(n - 0.001, s));
+  const i = Math.floor(s), t = s - i, [ax, az] = path[i], [bx, bz] = path[Math.min(n, i + 1)];
+  let tx = bx - ax, tz = bz - az; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+  return { x: ax + (bx - ax) * t - tz * off, z: az + (bz - az) * t + tx * off, h: Math.atan2(tx, tz), tx, tz };
+}
+
+export function buildWorld(scene, { low }){
+  const roads = buildRoads();
+  const rail = { path: samplePath([[-320, RAIL_Z], [320, RAIL_Z]], 2), half: 2.2 };
+  const land = makeLand({ hills: [HILL, LEDGE], peaks: PEAKS, river: { path: RIVER, half: RIVER_HALF }, roads: [...roads, rail], snow: 42, rim: 158 });
+
+  // the exact height of the ground mesh as drawn (it is a grid of triangles, coarser than land.height on steep slopes),
+  // so buildings, NPCs and players stand on the ground you see instead of floating or sinking on slopes
+  const GS = 340, GN = low ? 152 : 208, GC = GS / GN, TILES = 4;
+  function meshH(x, z){
+    const fx = (x + GS / 2) / GC, fz = (z + GS / 2) / GC;
+    if (fx < 0 || fz < 0 || fx >= GN || fz >= GN) return land.height(x, z);
+    const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, X = i => i * GC - GS / 2;
+    const hb = land.height(X(ix), X(iz + 1)), hd = land.height(X(ix + 1), X(iz));
+    if (u + v <= 1){ const ha = land.height(X(ix), X(iz)); return ha + (hd - ha) * u + (hb - ha) * v; }
+    const hc = land.height(X(ix + 1), X(iz + 1)); return hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
+  }
+  // raised floors you can walk on (the pagoda's stone platform and its front steps)
+  const decks = [];
+  function deckH(d, x, z){
+    const dx = x - d.x, dz = z - d.z, lx = (dx * d.c - dz * d.s) / d.sc, lz = (dx * d.s + dz * d.c) / d.sc;
+    if (Math.abs(lx) <= 1.3 && lz > 4.25 && lz <= 5.75) return d.y + d.sc * (lz > 5.25 ? 0.33 : lz > 4.75 ? 0.66 : 1.0);
+    if (Math.abs(lx) > 5 || Math.abs(lz) > 5) return -Infinity;
+    return d.y + d.sc * (Math.abs(lx) <= 4.5 && Math.abs(lz) <= 4.5 ? 1.0 : 0.5);
+  }
+  // ---------- ground, water and roads ----------
+  // the valley floor in 4 x 4 tiles on one shared grid, so the camera only draws the tiles it can see
+  const tiles = [];
+  for (let i = 0; i < TILES; i++) for (let j = 0; j < TILES; j++){ const sz = GS / TILES; tiles.push(landMesh(land, { size: sz, cx: -GS / 2 + (i + 0.5) * sz, cz: -GS / 2 + (j + 0.5) * sz, seg: GN / TILES, smoothNormals: GC })); }
+  const inner = { userData: { setSeason: s => tiles.forEach(t => t.userData.setSeason(s)) } };
+  const outer = landMesh(land, { size: 900, seg: low ? 60 : 90 });
+  { const p = outer.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 165 && Math.abs(p.getZ(i)) < 165) p.setY(i, -6);
+    outer.geometry.computeVertexNormals(); outer.userData.setSeason('spring'); }
+  outer.receiveShadow = false;
+  scene.add(...tiles, outer);
+  const water = riverMesh(RIVER, RIVER_HALF); scene.add(water);
+  const rocks = riverRocks(land, RIVER.filter(([x]) => Math.abs(x) < 170), RIVER_HALF, low ? 30 : 60, 9); scene.add(rocks);
+  rocks.traverse(o => { if (o.isMesh) o.castShadow = true; });
+
+  // bridges wherever a road crosses the river (approved arched bridge, stretched to fit the road)
+  const bridges = [];
+  const wet = (x, z) => land.onRiver(x, z, 1.7);
+  for (const r of roads){
+    const p = r.path;
+    for (let i = 1; i < p.length; i++){
+      if (!wet(...p[i]) || wet(...p[i - 1])) continue;
+      let j = i; while (j < p.length - 1 && wet(...p[j + 1])) j++;
+      const c = (i + j) >> 1, len = j - i + 1 + 4, [x, z] = p[c];
+      const { tx, tz } = along(p, c);
+      const ends = [along(p, c - len / 2), along(p, c + len / 2)].map(e => land.height(e.x, e.z));
+      const by = (ends[0] + ends[1]) / 2 - 0.33, sx = len / 8, sz = (r.half * 2 + 0.4) / 2.6;
+      const br = V.bridge(); br.scale.set(sx, 1, sz); br.position.set(x, by, z); br.rotation.y = -Math.atan2(tz, tx);
+      const post = new THREE.MeshStandardMaterial({ color: '#5a3c28', roughness: 0.9 });
+      for (const s of [-2, 2]) for (const w of [-0.8, 0.8]){ const hgt = 0.05 - (BED_Y - by); const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, hgt, 0.3), post); m.position.set(s, (BED_Y - by + 0.05) / 2, w); br.add(m); }
+      scene.add(br); bake(br);                                                              // one mesh per material instead of dozens of parts
+      bridges.push({ x, z, tx, tz, hl: len * 0.5, hw: r.half + 0.2, sx, by });
+      i = j;
+    }
+  }
+  const deckAt = (b, x, z) => {
+    const dx = x - b.x, dz = z - b.z, u = dx * b.tx + dz * b.tz, w = -dx * b.tz + dz * b.tx;
+    if (Math.abs(u) > b.hl || Math.abs(w) > b.hw + 0.3) return null;
+    const uu = u / b.sx; return { y: b.by + 1.1 * Math.max(0, 1 - (2 * uu / 8) ** 2) + 0.39, u, w };
+  };
+  function surfaceY(x, z){ let y = meshH(x, z); for (const b of bridges){ const d = deckAt(b, x, z); if (d) y = Math.max(y, d.y); } for (const d of decks) if (Math.abs(x - d.x) < d.r && Math.abs(z - d.z) < d.r) y = Math.max(y, deckH(d, x, z)); return y; }
+  const onBridge = (x, z) => bridges.some(b => deckAt(b, x, z));
+  const isWater = (x, z) => land.height(x, z) < -0.35 && !onBridge(x, z);
+  // keep riders between the bridge rails
+  function clampBridge(x, z, r){
+    for (const b of bridges){
+      const d = deckAt(b, x, z); if (!d) continue;
+      const lim = b.hw - 0.2 - r; if (Math.abs(d.w) <= lim) continue;
+      const w = Math.sign(d.w) * lim; return { x: b.x + b.tx * d.u - b.tz * w, z: b.z + b.tz * d.u + b.tx * w, hit: true };
+    }
+    return { x, z, hit: false };
+  }
+  for (const r of roads){
+    const m = roadMesh(land, r.path, r.half, (x, z) => land.onRiver(x, z, 1.7), r.style, r.style === 'asphalt' ? 0.08 : 0.06);
+    scene.add(m);
+  }
+
+  // railway on its flattened strip, running into tunnels where the valley meets the mountains
+  const tunnelCols = [];
+  const RAIL_END = (() => { const h0 = land.height(0, RAIL_Z); let x = 60; while (x < 200 && land.height(x, RAIL_Z) - h0 < 1.2 && land.height(-x, RAIL_Z) - h0 < 1.2) x += 1; return x - 1; })();
+  {
+    const railMat = new THREE.MeshStandardMaterial({ color: '#7a7470', metalness: 0.6, roughness: 0.4 });
+    const sleeper = new THREE.MeshStandardMaterial({ color: '#6a4a36', roughness: 0.9 });
+    const geosR = [], geosS = [];
+    for (const dz of [-0.75, 0.75]){ const g = new THREE.BoxGeometry(RAIL_END * 2 + 4, 0.12, 0.1); g.translate(0, land.height(0, RAIL_Z) + 0.12, RAIL_Z + dz); geosR.push(g); }
+    for (let x = -RAIL_END - 2; x <= RAIL_END + 2; x += 1.2){ const g = new THREE.BoxGeometry(0.25, 0.08, 2.2); g.translate(x, land.height(x, RAIL_Z) + 0.04, RAIL_Z); geosS.push(g); }
+    const ballast = new THREE.Mesh(new THREE.PlaneGeometry(RAIL_END * 2 + 4, 3.2), new THREE.MeshStandardMaterial({ color: '#9a948a', roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
+    ballast.rotation.x = -Math.PI / 2; ballast.position.set(0, land.height(0, RAIL_Z) + 0.02, RAIL_Z); ballast.receiveShadow = true;
+    const rm = new THREE.Mesh(mergeGeometries(geosR), railMat), sm = new THREE.Mesh(mergeGeometries(geosS), sleeper);
+    rm.receiveShadow = sm.receiveShadow = true;
+    scene.add(ballast, rm, sm);
+    // stone tunnel portals at both ends, set into the hillside
+    const portalStone = new THREE.MeshStandardMaterial({ color: '#8f897f', roughness: 0.95, flatShading: true }), dark = new THREE.MeshBasicMaterial({ color: '#151210' });
+    for (const sx of [-1, 1]){
+      const x = sx * (RAIL_END + 2), y = land.height(0, RAIL_Z), g = new THREE.Group(); g.position.set(x, y, RAIL_Z); g.rotation.y = sx * Math.PI / 2; scene.add(g);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 1.6), portalStone); wall.position.set(0, 3.5, 0.4); g.add(wall);
+      const hole = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 4.2), dark); hole.position.set(0, 2.1, -0.42); hole.rotation.y = Math.PI; g.add(hole);
+      const arch = new THREE.Mesh(new THREE.CircleGeometry(1.7, 16, 0, Math.PI), dark); arch.position.set(0, 4.2, -0.42); arch.rotation.y = Math.PI; g.add(arch);
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.2, 6), dark); tube.position.set(0, 2.1, 3.6); g.add(tube);
+      wall.castShadow = true; tunnelCols.push({ x, z: RAIL_Z, hw: 4.5, hd: 0.8, c: 0, s: 1, br: 4.6, kind: 'tunnel' });
+    }
+  }
+
+  // ---------- placing buildings ----------
+  const colliders = [];          // rotated rectangles {x, z, hw, hd, c, s, br}
+  colliders.push(...tunnelCols);
+  const solids = [];             // circles used only while placing, so nothing overlaps
+  const chunks = new Map();      // "cx,cz" -> group
+  const animated = [];
+  const CH = 50;                 // 50 m pieces: the camera and the shadow pass skip much more of the village than with 100 m ones
+  const chunkOf = (x, z) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let g = chunks.get(k); if (!g){ g = new THREE.Group(); g.userData.cx = (Math.floor(x / CH) + 0.5) * CH; g.userData.cz = (Math.floor(z / CH) + 0.5) * CH; chunks.set(k, g); scene.add(g); } return g; };
+  function footprint(kind, rot){ const f = FOOT[kind] || [1, 1, 0]; return { hw: f[0], hd: f[1], oz: f[2] || 0 }; }
+  function groundOk(x, z, rad){
+    if (Math.max(Math.abs(x), Math.abs(z)) > LIMIT - rad - 2) return false;
+    const hs = [[0, 0], [rad, 0], [-rad, 0], [0, rad], [0, -rad], [rad, rad], [-rad, -rad], [rad, -rad], [-rad, rad]].map(([a, b]) => meshH(x + a, z + b));
+    return Math.min(...hs) > -0.15 && Math.max(...hs) - Math.min(...hs) < 0.6;
+  }
+  const free = (x, z, rad) => solids.every(s => Math.hypot(s.x - x, s.z - z) > s.r + rad);
+  const benches = [];          // where riders can sit down and enjoy the view
+  function place(kind, x, z, rot = 0, opts = {}){
+    const m = kind === 'sakura' ? createGameTree() : V[kind]();
+    const f = (({ hw, hd, oz }, k) => ({ hw: hw * k, hd: hd * k, oz: oz * k }))(footprint(kind), opts.scale || 1);
+    const y = opts.y ?? Math.min(...[[0, 0], [f.hw, f.hd], [-f.hw, f.hd], [f.hw, -f.hd], [-f.hw, -f.hd]].map(([a, b]) => meshH(x + a * Math.cos(rot) + b * Math.sin(rot), z - a * Math.sin(rot) + b * Math.cos(rot))));
+    m.position.set(x, y, z); m.rotation.y = rot;
+    if (opts.scale) m.scale.setScalar(opts.scale);
+    chunkOf(x, z).add(m);
+    m.traverse(o => { if (o.name === 'smoke' || o.name === 'petals' || o.name === 'grillSmoke') animated.push({ node: o, owner: m }); });
+    const c = Math.cos(rot), s = Math.sin(rot);
+    if (!opts.noCollide){
+      const cx = x + s * f.oz, cz = z + c * f.oz;
+      colliders.push({ x: cx, z: cz, hw: f.hw, hd: f.hd, c, s, br: Math.hypot(f.hw, f.hd), kind });
+    }
+    if (kind === 'torii' || kind === 'entrance') for (const k of [-1, 1]){ const px = x + c * 1.9 * (opts.scale || 1) * k, pz = z - s * 1.9 * (opts.scale || 1) * k; colliders.push({ x: px, z: pz, hw: 0.3, hd: 0.3, c: 1, s: 0, br: 0.45, kind }); }
+    solids.push({ x, z, r: Math.max(f.hw, f.hd) + (opts.gap ?? 0.8) });
+    if (kind === 'bench') benches.push({ x, z, h: rot, y: y + 0.5 });
+    return { m, x, z, rot, door: [x + s * (f.hd + f.oz + 1.1), z + c * (f.hd + f.oz + 1.1)], c, s, y };
+  }
+  // a spot beside a road: `side` +1 left / -1 right, `depth` = half depth of the thing, facing the road
+  function roadside(road, s, side, depth, gap = 1.6){
+    const p = along(road.path, s, 0, road.loop), off = side * (road.half + gap + depth);
+    const x = p.x - p.tz * off, z = p.z + p.tx * off;
+    return { x, z, rot: Math.atan2(p.tz * side, -p.tx * side) };   // front (+Z) points back at the road
+  }
+  const R = Object.fromEntries(roads.map(r => [r.name, r]));
+  const sAt = (road, x, z) => { let b = 0, bd = 1e9; road.path.forEach(([px, pz], i) => { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd){ bd = d; b = i; } }); return b; };
+  function landmark(kind, road, x, z, side, extra = {}){
+    const f = footprint(kind), sp = roadside(road, sAt(road, x, z) + (extra.ds || 0), side, f.hd + f.oz, extra.gap ?? 1.6);
+    return place(kind, sp.x, sp.z, sp.rot, extra);
+  }
+
+  // ---------- landmarks and delivery spots ----------
+  const postOffice = landmark('postOffice', R.main, 6, -22, 1);
+  const shops = [
+    { key: 'bento', ...landmark('shop', R.main, -5, 22, -1) },
+    { key: 'ramen', ...landmark('shop', R.lane, 32, 10, 1) },
+    { key: 'sake', ...landmark('shop', R.north, 42, -85, 1) },
+    { key: 'teaset', ...landmark('shop', R.east, 60, 45, -1) },
+    { key: 'sushi', ...landmark('sushiShop', R.ring, -120, 20, 1) },
+    { key: 'takoyaki', ...landmark('takoyakiStand', R.main, 4, -40, 1) },
+    { key: 'mochi', ...landmark('wagashiShop', R.lane, -55, 6, -1) },
+    { key: 'yakitori', ...landmark('izakaya', R.ring, 95, -85, 1) },
+  ];
+  { const y = roadside(R.lane, sAt(R.lane, 32, 10) + 7, 1, 0.75); place('yatai', y.x, y.z, y.rot); }
+  const shrine = landmark('shrine', R.lane, -82, 9, -1, { gap: 9 });
+  { const t = roadside(R.lane, sAt(R.lane, -82, 9), -1, 0, 3.2); place('torii', t.x, t.z, t.rot, { noCollide: true, gap: 0.4 });
+    for (const k of [-1, 1]){ const l = roadside(R.lane, sAt(R.lane, -82, 9) + k * 3.2, -1, 0, 6.5); place('stoneLantern', l.x, l.z, l.rot, { gap: 0.2 }); } }
+  landmark('bathhouse', R.ring, 70, 95, 1);
+  const farm = landmark('farmhouse', R.north, -60, -83, 1, { gap: 2.5 });
+  { const w = roadside(R.north, sAt(R.north, -60, -83) + 9, 1, 0.85); place('well', w.x, w.z, w.rot); }
+  const stationX = -26;
+  place('station', stationX, RAIL_Z - 2.6 - 1.55, 0, { y: land.height(stationX, RAIL_Z - 4) });
+  // ---------- pagoda grounds: a wide open summit inside a red fence, reached by the mountain road ----------
+  const top = land.height(HILL.x, HILL.z);
+  {
+    const hp = R.hill.path, n = hp.length - 1;
+    const ent = Math.atan2(hp[n][1] - HILL.z, hp[n][0] - HILL.x), ce = Math.cos(ent), se = Math.sin(ent);
+    const P = (u, v) => [HILL.x + u * ce - v * se, HILL.z + u * se + v * ce];       // u: towards the entrance, v: sideways
+    const face = (dx, dz) => Math.atan2(dx, dz);                                       // rotation that points a model's front along (dx, dz)
+    const toEnt = face(ce, se);
+    const PS = 1.8, PU = -4;                                                           // the pagoda's scale and where it stands
+    // a round paved forecourt where the road ends, right outside the gate: park here and walk in
+    const FC = [LEDGE.x, LEDGE.z];
+    {
+      const geo = new THREE.CircleGeometry(FCR, 40); geo.rotateX(-Math.PI / 2);
+      const p = geo.attributes.position, uv = geo.attributes.uv;
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i) + FC[0], z = p.getZ(i) + FC[1]; p.setXYZ(i, x, meshH(x, z) + 0.07, z); uv.setXY(i, x / 8, z / 8); }
+      geo.computeVertexNormals();
+      const fc = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3 }));
+      fc.receiveShadow = true; scene.add(fc);
+      solids.push({ x: FC[0], z: FC[1], r: FCR + 0.5 });
+    }
+    // raked gravel round the pagoda and stepping stones from the gate to its steps
+    const gravel = new THREE.Mesh(new THREE.CircleGeometry(14.5, 56), new THREE.MeshStandardMaterial({ color: '#e4dac4', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    gravel.rotation.x = -Math.PI / 2; gravel.position.set(...(([x, z]) => [x, top + 0.04, z])(P(PU, 0))); gravel.receiveShadow = true; scene.add(gravel);
+    for (let u = PLAZA_R - 2.4, i = 0; u > PU + 5 * PS + 0.8; u -= 1.4, i++){ const [x, z] = P(u, i % 2 ? 0.4 : -0.4); place('steppingStone', x, z, i, { y: top, noCollide: true, gap: 0 }); }
+    { const [x, z] = P(PU, 0), pg = place('pagoda', x, z, toEnt, { y: top, scale: PS, noCollide: true });
+      const d = { x, z, c: pg.c, s: pg.s, sc: PS, y: top, r: 6 * PS }; decks.push(d);
+      const wall = (lx, lz, hw, hd) => colliders.push({ x: x + (lx * d.c + lz * d.s) * PS, z: z + (-lx * d.s + lz * d.c) * PS, hw: hw * PS, hd: hd * PS, c: d.c, s: d.s, br: Math.hypot(hw, hd) * PS, kind: 'pagoda' });
+      wall(0, 0, 2.55, 2.55);                                                                 // the tower itself
+      wall(0, -5, 5, 0.12); wall(-5, 0, 0.12, 5); wall(5, 0, 0.12, 5);                      // platform edge, back and sides
+      for (const k of [-1, 1]) wall(k * 3.15, 5, 1.85, 0.12);                               // front edge either side of the steps
+    }
+    // the gate: grand torii over the way in, rocks and bushes at its feet, kept off the road
+    { const [x, z] = P(PLAZA_R - 0.5, 0); place('torii', x, z, toEnt, { y: top, scale: 2.05, noCollide: true, gap: 0.3 }); }
+    for (const s of [-1, 1]) [[PLAZA_R + 0.2, 5.0, 'rock'], [PLAZA_R - 1.6, 5.6, 'rock'], [PLAZA_R - 0.4, 6.6, 'bush'], [PLAZA_R - 2.6, 4.6, 'bush'], [PLAZA_R - 3.4, 6.4, 'rock']].forEach(([u, v, k], i) => { const [x, z] = P(u, s * v); place(k, x, z, i + s, { y: top, gap: 0, noCollide: k === 'bush' }); });
+    // stone lanterns: pairs along the path and at the pagoda's corners
+    for (const u of [11, 15.5, 20, 24.5]) for (const v of [-4, 4]){ const [x, z] = P(u, v); place('stoneLantern', x, z, face(-v * se, v * ce) + Math.PI, { y: top, gap: 0.2 }); }
+    const cr = 5 * PS + 1.6;
+    for (const [u, v] of [[PU + cr, -cr], [PU + cr, cr], [PU - cr, -cr], [PU - cr, cr]]){ const [x, z] = P(u, v); place('stoneLantern', x, z, toEnt, { y: top, gap: 0.2, scale: 1.3 }); }
+    // two wooden pavilions on the far side, facing the pagoda across the lawn
+    for (const s of [-1, 1]){ const a = s * 2.1, [x, z] = P(Math.cos(a) * 21, Math.sin(a) * 21); place('pavilion', x, z, face(HILL.x - x, HILL.z - z), { y: top, gap: 1, scale: 1.25 }); }
+    // benches round the summit edge, looking out over the valley (clear of the gate and the pavilions)
+    for (const a of [0.95, 1.45, 2.75, 3.55, 4.4, 5.3]){ const rr = PLAZA_R - 1.9, [x, z] = P(Math.cos(a) * rr, Math.sin(a) * rr);
+      if (free(x, z, 1.0)) place('bench', x, z, face(x - HILL.x, z - HILL.z), { y: top, gap: 0.2 }); }
+    // cherry blossoms: flanking the pagoda and the path, and two rings all round inside the fence (the middle stays open lawn)
+    for (const [u, v] of [[PU, -14], [PU, 14], [14, -8.5], [14, 8.5], [PU - 13, -9], [PU - 13, 9]]){ const [x, z] = P(u, v); if (free(x, z, 0.8)) place('sakura', x, z, u + v, { y: top, gap: 0.3, scale: 1.25 }); }
+    for (const [rr, step] of [[PLAZA_R - 2.6, 3.3], [PLAZA_R - 6.4, 7.5]]) for (let a = 0; a < Math.PI * 2; a += step / rr){
+      const aa = a + (rr % 2) * 0.2, sa = Math.atan2(Math.sin(aa), Math.cos(aa));
+      if (Math.abs(sa) < 0.36) continue;                                               // keep the way in clear
+      const [x, z] = P(Math.cos(aa) * rr, Math.sin(aa) * rr); if (free(x, z, 1.1)) place('sakura', x, z, aa * 7, { y: top, gap: 0.4, scale: 1.1 + (Math.sin(aa * 5) + 1) * 0.15 });
+    }
+    // rocks and bushes in small groups round the edge
+    for (let a = 0.7, k = 0; a < Math.PI * 2 - 0.7; a += 0.5, k++){ const [x, z] = P(Math.cos(a) * (PLAZA_R - 1.2), Math.sin(a) * (PLAZA_R - 1.2)); if (!free(x, z, 0.8)) continue; place(k % 2 ? 'rock' : 'bush', x, z, a * 3, { y: top, gap: 0.1, noCollide: k % 2 === 0 }); }
+    // and two at the edge of the forecourt where the mountain road ends, for the view back down the road
+    { const ox = FC[0] - HILL.x, oz = FC[1] - HILL.z, oa = Math.atan2(oz, ox);
+      for (const da of [-1.0, 1.0]){ const a = oa + da, x = FC[0] + Math.cos(a) * (FCR - 1.1), z = FC[1] + Math.sin(a) * (FCR - 1.1);
+        if (land.roadDist(x, z) > 1.6) place('bench', x, z, face(Math.cos(a), Math.sin(a)), { y: meshH(x, z) + 0.05, gap: 0.2, noCollide: false }); } }
+    solids.push({ x: HILL.x, z: HILL.z, r: PLAZA_R + 1.5 });
+    // red Japanese fences: all round the edge of the summit (open at the gate) and both sides of the mountain road
+    const red = new THREE.MeshStandardMaterial({ color: '#c8423c', roughness: 0.5 }), cap = new THREE.MeshStandardMaterial({ color: '#2a2522', roughness: 0.5 });
+    const gR = [], gC = [];
+    const fence = pts => {
+      for (let i = 0; i < pts.length; i++){
+        const [x, z, ry0] = pts[i], y = ry0 ?? meshH(x, z);
+        const p = new THREE.BoxGeometry(0.18, 1.75, 0.18); p.translate(x, y + 0.275, z); gR.push(p);   // posts reach 0.6 m into the ground
+        const c = new THREE.BoxGeometry(0.26, 0.1, 0.26); c.translate(x, y + 1.2, z); gC.push(c);
+        if (i === 0) continue;
+        const [px, pz, py0] = pts[i - 1], py = py0 ?? meshH(px, pz), len = Math.hypot(x - px, z - pz), h = Math.atan2(x - px, z - pz);
+        const tilt = Math.atan2(y - py, len);
+        for (const [ry, t, w] of [[0.3, 0.07, 0.07], [0.68, 0.09, 0.08], [1.02, 0.11, 0.16]]){ const b = new THREE.BoxGeometry(w, t, Math.hypot(len, y - py) + (ry > 1 ? 0.3 : 0)); b.rotateX(-tilt); b.rotateY(h); b.translate((x + px) / 2, (y + py) / 2 + ry, (z + pz) / 2); gR.push(b); }
+        colliders.push({ x: (x + px) / 2, z: (z + pz) / 2, hw: 0.14, hd: len / 2 + 0.05, c: Math.cos(h), s: Math.sin(h), br: len / 2 + 0.2, kind: 'railing' });
+      }
+    };
+    const off = R.hill.half + 0.35;
+    // the road railings follow the road surface itself (not the steep bank beside it), so they run level and smooth
+    for (const side of [-1, 1]){ const pts = []; for (let s = 7; s <= n - 2; s += 2.2){ const p = along(hp, s, side * off), c = along(hp, s, 0); if (Math.hypot(p.x - HILL.x, p.z - HILL.z) > PLAZA_R + 1.2 && Math.hypot(p.x - FC[0], p.z - FC[1]) > FCR + 0.4) pts.push([p.x, p.z, land.height(c.x, c.z)]); } fence(pts); }
+    const gap = (R.hill.half + 0.6) / PLAZA_R, circ = [];
+    for (let a = gap; a <= Math.PI * 2 - gap + 1e-6; a += (Math.PI * 2 - 2 * gap) / 90){ const [x, z] = P(Math.cos(a) * (PLAZA_R + 0.4), Math.sin(a) * (PLAZA_R + 0.4)); circ.push([x, z]); }
+    fence(circ);
+    const mr = new THREE.Mesh(mergeGeometries(gR), red), mc = new THREE.Mesh(mergeGeometries(gC), cap);
+    for (const m of [mr, mc]){ m.castShadow = m.receiveShadow = true; scene.add(m); }
+    // stone lanterns along the mountain road, outside its fences
+    for (let s = 16; s < n - 5; s += 12) for (const side of [-1, 1]){
+      const l = along(hp, s + side * 3, side * (off + 1.1)); const hs = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([a, b]) => meshH(l.x + a, l.z + b));
+      if (free(l.x, l.z, 0.5) && Math.hypot(l.x - HILL.x, l.z - HILL.z) > PLAZA_R + 1.5 && Math.max(...hs) - Math.min(...hs) < 0.45 && land.roadDist(l.x, l.z) > 1.0) place('stoneLantern', l.x, l.z, l.h + (side > 0 ? -Math.PI / 2 : Math.PI / 2), { gap: 0.2, y: Math.min(...hs) - 0.08 });
+    }
+    // the whole mountainside is covered in cherry blossoms
+    const mr2 = rng(55);
+    for (let i = 0, k = 0; i < 2500 && k < (low ? 60 : 130); i++){
+      const a = mr2() * Math.PI * 2, d = PLAZA_R + 3 + mr2() * (HILL.r - PLAZA_R - 2), x = HILL.x + Math.cos(a) * d, z = HILL.z + Math.sin(a) * d;
+      if (Math.max(Math.abs(x), Math.abs(z)) > LIMIT - 3 || land.roadDist(x, z) < 2.6 || !free(x, z, 1.2)) continue;
+      place('sakura', x, z, a * 9, { y: meshH(x, z) - 0.25, gap: 0.6, scale: 1 + mr2() * 0.45 }); k++;
+    }
+  }
+
+  // vending machines with a power-up ring on the road edge beside them
+  const vending = [];
+  for (const [road, x, z, side] of [[R.main, 2, -60, -1], [R.main, -2, 76, -1], [R.lane, -30, 1, 1], [R.lane, 75, 2, -1], [R.ring, 110, 40, 1], [R.ring, -95, -60, 1], [R.north, -20, -77, -1], [R.east, 50, 80, 1]]){
+    const s = sAt(road, x, z), m = roadside(road, s, side, 0.45, 0.5);
+    if (!free(m.x, m.z, 0.6) || land.roadDist(m.x, m.z) < 0.6) continue;                 // never on another road
+    place('vendingMachine', m.x, m.z, m.rot, { gap: 0.4 });
+    const ring = along(road.path, s, side * (road.half - 1.4), road.loop); vending.push([ring.x, ring.z]);
+  }
+
+  // ---------- fill the roadsides with homes, shops and trees ----------
+  const rand = rng(7);
+  const homes = [];
+  for (const road of roads){
+    if (road.name === 'hill') continue;
+    const n = road.path.length - 1, step = (low ? 19 : 13) + (road.name === 'ring' ? 4 : 0);
+    for (const side of [-1, 1]){
+      for (let s = 6 + rand() * 4; s < n - 6; s += step + rand() * 5){
+        const pick = rand(), kind = pick < 0.6 ? 'house' : pick < 0.74 ? 'shop' : 'sakura';
+        const f = footprint(kind), sp = roadside(road, s, side, f.hd, kind === 'sakura' ? 1.2 : 1.6), rad = Math.max(f.hw, f.hd);
+        if (!groundOk(sp.x, sp.z, rad) || !free(sp.x, sp.z, rad + 0.6) || land.roadDist(sp.x, sp.z) < rad + 0.5 || land.onRiver(sp.x, sp.z, rad + 3)) continue;
+        const b = place(kind, sp.x, sp.z, sp.rot);
+        if (kind === 'house') homes.push({ x: b.door[0], z: b.door[1], h: sp.rot });
+      }
+    }
+  }
+  // benches on the river banks, facing the water
+  for (let i = 30, k = 0; i < RIVER.length && k < (low ? 4 : 7); i += 23){
+    const [x0] = RIVER[i]; if (Math.abs(x0) > LIMIT - 12) continue;
+    const c = along(RIVER, i, 0);
+    spot: for (const side of k % 2 ? [-1, 1] : [1, -1]) for (const o of [2.4, 3.4, 4.6]){
+      const p = along(RIVER, i, side * (RIVER_HALF + o));
+      if (groundOk(p.x, p.z, 1.1) && free(p.x, p.z, 1.3) && land.roadDist(p.x, p.z) > 2.2 && !land.onRiver(p.x, p.z, 1.2)){ place('bench', p.x, p.z, Math.atan2(c.x - p.x, c.z - p.z), { gap: 0.4 }); k++; break spot; }
+    }
+  }
+  // cherry trees along the river banks, around the hill and in the fields
+  for (let i = 0; i < RIVER.length; i += 11){
+    const [x, z] = RIVER[i]; if (Math.abs(x) > LIMIT - 6) continue;
+    for (const side of [-1, 1]){ const p = along(RIVER, i, side * (RIVER_HALF + 5.5)); if (groundOk(p.x, p.z, 0.6) && free(p.x, p.z, 1.4) && land.roadDist(p.x, p.z) > 1.8) place('sakura', p.x, p.z, rand() * 6); }
+  }
+  for (let i = 0, n = 0; i < 1500 && n < (low ? 70 : 140); i++){
+    const x = (rand() * 2 - 1) * (LIMIT - 6), z = (rand() * 2 - 1) * (LIMIT - 6);
+    if (Math.abs(z - RAIL_Z) < 5 || !groundOk(x, z, 0.6) || land.roadDist(x, z) < 2.2 || land.onRiver(x, z, 4) || !free(x, z, 1.6)) continue;
+    place('sakura', x, z, rand() * 6); n++;
+  }
+  // a band of trees beyond the edge, where the valley rises into the mountains
+  for (let i = 0, n = 0; i < 600 && n < (low ? 40 : 90); i++){
+    const a = rand() * Math.PI * 2, d = 162 + rand() * 40, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 1.1;
+    if (land.onRiver(x, z, 5) || land.height(x, z) < 0) continue;
+    const t = createGameTree(); t.position.set(x, land.height(x, z) - 0.2, z); t.rotation.y = a; t.scale.setScalar(1.2 + rand() * 0.6); chunkOf(x, z).add(t); n++;
+  }
+
+  // detach the moving bits, then merge each chunk
+  for (const a of animated){ a.owner.updateMatrixWorld(true); const wp = new THREE.Group(); wp.matrix.copy(a.owner.matrixWorld); wp.matrixAutoUpdate = false; a.node.parent.remove(a.node); wp.add(a.node); scene.add(wp); a.wrap = wp; }
+  const lampMaterials = new Set();
+  for (const g of chunks.values()) for (const m of bake(g)) lampMaterials.add(m.material);
+
+  // =====================================================================
+  //  NPCs
+  // =====================================================================
+  const npcs = [];
+  function npc(kind, keep = ['tail', 'neck', 'bikeWheel', 'dogTail', 'peck', 'broom']){
+    const m = P[kind](); m.name = 'npc-' + kind;
+    for (const o of bake(m, keep)) lampMaterials.add(o.material);
+    m.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+    const root = new THREE.Group(); root.add(m); scene.add(root);
+    return root;
+  }
+  // walkers on the road edges, back and forth along a stretch of road
+  const walk = (kind, road, s0, s1, side, speed, phase) => npcs.push({ kind, root: npc(kind), road, s0, s1, off: side * (road.name === 'hill' ? road.half - 0.7 : road.half + 0.9), speed, phase, type: 'walk', r: 0.45 });
+  const ride = (road, s0, s1, side, phase) => npcs.push({ kind: 'cyclist', root: npc('cyclist'), road, s0, s1, off: side * (road.half - 0.8), speed: 4.2, phase, type: 'walk', r: 0.7, bike: true });
+  const L = r => r.path.length - 1;
+  walk('villager', R.main, 20, 70, 1, 1.2, 0); walk('elder', R.main, 90, 120, -1, 0.7, 3); walk('student', R.main, 130, 180, 1, 1.4, 1);
+  walk('villager', R.lane, 30, 80, -1, 1.1, 2); walk('student', R.lane, 100, 150, 1, 1.3, 7); walk('elder', R.lane, 160, 190, -1, 0.6, 5);
+  walk('shopkeeper', R.north, 40, 90, 1, 1.0, 4); walk('villager', R.east, 10, 60, 1, 1.1, 8); walk('student', R.hill, 10, L(R.hill) - 10, 1, 1.0, 6);
+  if (!low){ walk('elder', R.north, 100, 140, -1, 0.7, 2); walk('villager', R.ring, 100, 160, -1, 1.0, 1); walk('villager', R.ring, 400, 460, 1, 1.1, 3); walk('student', R.main, 60, 110, -1, 1.3, 9); }
+  ride(R.lane, 5, L(R.lane) - 5, 1, 0); ride(R.north, 5, L(R.north) - 5, -1, 11); ride(R.east, 5, L(R.east) - 5, 1, 5);
+  if (!low) ride(R.main, 5, L(R.main) - 5, -1, 3);
+  const stay = (kind, x, z, h) => npcs.push({ kind, root: npc(kind), x, z, h, type: 'stay', r: 0.45 });
+  for (const s of shops){ const k = 2.7; stay('shopkeeper', s.door[0] + s.c * k, s.door[1] - s.s * k, s.rot); }
+  stay('monk', shrine.door[0] + 1.2, shrine.door[1], shrine.rot); stay('sweeper', shrine.door[0] - 2, shrine.door[1] + 1.5, 2.4);
+  stay('shopkeeper', postOffice.door[0] + postOffice.c * 3.2, postOffice.door[1] - postOffice.s * 3.2, postOffice.rot);
+  stay('monk', HILL.x + 12, HILL.z - 12, Math.PI / 4); stay('elder', stationX + 3, RAIL_Z - 2.2, 0);
+  const roam = (kind, x, z, rad, speed, phase) => npcs.push({ kind, root: npc(kind), x, z, rad, speed, phase, type: 'roam', r: kind === 'deer' ? 0.5 : 0.3 });
+  const near = (b, dx, dz) => [b.door[0] + dx, b.door[1] + dz];
+  roam('deer', ...near(shrine, 6, 3), 4, 0.12, 0); roam('deer', ...near(shrine, -6, 4), 3, 0.1, 2);
+  roam('deer', HILL.x - 17, HILL.z + 14, 3, 0.08, 1);
+  roam('dog', ...near(farm, 3, 2), 2.5, 0.35, 1);
+  roam('chicken', ...near(farm, -3, 1), 1.2, 0.3, 0); roam('chicken', ...near(farm, -4, 2.5), 1.5, 0.25, 2); roam('chicken', ...near(farm, -1.5, 3), 1, 0.35, 4);
+  homes.slice(0, low ? 3 : 6).forEach((h, i) => roam('cat', h.x + 1.2, h.z, 0.6, 0.05, i));
+  roam('crow', ...near(postOffice, 3, 0), 1, 0.08, 0); roam('crow', HILL.x + 15, HILL.z + 6, 1.5, 0.06, 1);
+  // kei trucks loop the ring road, keeping to the left; the train runs along the north line
+  const trucks = (low ? [0, 0.5] : [0, 0.33, 0.66]).map(p => ({ kind: 'keiTruck', root: npc('keiTruck'), p, type: 'truck' }));
+  const train = { root: npc('train'), x: -300 };
+  const ease = k => k * k * (3 - 2 * k);
+  function trainX(T){
+    const c = T % 90;
+    if (c < 28) return -230 + (230 + stationX) * ease(c / 28);      // pulls in and stops at the station
+    if (c < 40) return stationX;
+    if (c < 66) return stationX + 260 * (((c - 40) / 26) ** 2);     // pulls away to the east
+    return -300;
+  }
+
+  const ringLen = L(R.ring);
+  function update(T, dt, cam){
+    const far = low ? 80 : 115;
+    for (const n of npcs){
+      let x, z, h, moving = false;
+      if (n.type === 'walk'){
+        const span = n.s1 - n.s0, s = (T * n.speed + n.phase * 7) % (2 * span), fwd = s < span;
+        const p = along(n.road.path, n.s0 + (fwd ? s : 2 * span - s), n.off, n.road.loop);
+        x = p.x; z = p.z; h = p.h + (fwd ? 0 : Math.PI); moving = true;
+      } else if (n.type === 'roam'){
+        const a = T * n.speed + n.phase; x = n.x + Math.cos(a) * n.rad; z = n.z + Math.sin(a) * n.rad; h = Math.atan2(-Math.sin(a), Math.cos(a)); moving = n.speed > 0.1;
+      } else { x = n.x; z = n.z; h = n.h; }
+      n.px = x; n.pz = z;
+      const vis = Math.hypot(x - cam.x, z - cam.z) < far;
+      n.root.visible = vis;
+      if (!vis) continue;
+      n.root.position.set(x, surfaceY(x, z) + (moving && !n.bike ? Math.abs(Math.sin(T * 7 + n.phase)) * 0.05 : 0), z); n.root.rotation.y = h;
+      animateNpc(n.root, T + (n.phase || 0));
+    }
+    for (const t of trucks){
+      const p = along(R.ring.path, T * 8.5 + t.p * ringLen, 1.6, true); t.px = p.x; t.pz = p.z; t.h = p.h;
+      t.root.position.set(p.x, surfaceY(p.x, p.z), p.z); t.root.rotation.y = p.h; t.root.visible = Math.hypot(p.x - cam.x, p.z - cam.z) < far + 30;
+      if (t.root.visible) animateNpc(t.root, T);
+    }
+    train.x = trainX(T); train.root.position.set(train.x, land.height(train.x, RAIL_Z), RAIL_Z); train.root.rotation.y = Math.PI / 2; train.root.visible = Math.abs(train.x) < RAIL_END + 2;
+    for (const a of animated){ animateVillage(a.wrap, T); animateFood(a.wrap, T); }
+    water.userData.flow(T);
+    const cf = low ? 175 : 260;
+    for (const g of chunks.values()) g.visible = Math.hypot(g.userData.cx - cam.x, g.userData.cz - cam.z) < cf;
+  }
+
+  // push a circle (x, z, radius r) out of buildings; returns where it ends up and the wall direction
+  function collide(x, z, r){
+    let hit = false, nx = 0, nz = 0;
+    for (const k of colliders){
+      const dx = x - k.x, dz = z - k.z;
+      if (dx * dx + dz * dz > (k.br + r) ** 2) continue;
+      const lx = dx * k.c - dz * k.s, lz = dx * k.s + dz * k.c;           // into the building's own frame
+      const ox = k.hw + r - Math.abs(lx), oz = k.hd + r - Math.abs(lz);
+      if (ox <= 0 || oz <= 0) continue;
+      hit = true;
+      let ax = 0, az = 0, px = lx, pz = lz;
+      if (ox < oz){ ax = Math.sign(lx) || 1; px += ax * ox; } else { az = Math.sign(lz) || 1; pz += az * oz; }
+      x = k.x + px * k.c + pz * k.s; z = k.z - px * k.s + pz * k.c;
+      nx = ax * k.c + az * k.s; nz = -ax * k.s + az * k.c;
+    }
+    return { x, z, hit, nx, nz };
+  }
+  // moving things that can hit a rider: returns null or {dmg, px, pz, by}
+  function hazard(x, z, r){
+    for (const t of trucks){
+      if (t.px === undefined) continue;
+      const fx = Math.sin(t.h), fz = Math.cos(t.h);
+      const al = (x - t.px) * fx + (z - t.pz) * fz, side = -(x - t.px) * fz + (z - t.pz) * fx;
+      if (Math.abs(al) < 1.75 + r && Math.abs(side) < 0.75 + r){ const s = Math.sign(side) || 1; return { dmg: 22, px: -fz * s * 2.2 + fx * 1.2, pz: fx * s * 2.2 + fz * 1.2, by: 'a kei truck' }; }
+    }
+    if (Math.abs(z - RAIL_Z) < 1.35 + r && Math.abs(x - train.x) < 6 + r){ const s = z > RAIL_Z ? 1 : -1; return { dmg: 40, px: 0, pz: s * 3.2, by: 'the train' }; }
+    for (const n of npcs){
+      if (n.px === undefined || n.kind === 'crow') continue;
+      const d = Math.hypot(x - n.px, z - n.pz);
+      if (d < n.r + r && d > 0.001) return { dmg: 6, px: (x - n.px) / d * 1.0, pz: (z - n.pz) / d * 1.0, by: 'a villager', soft: true };
+    }
+    return null;
+  }
+  function setSeason(s){ setTreeSeason(s); inner.userData.setSeason(s); outer.userData.setSeason(s); }
+
+  const spawn = along(R.main.path, sAt(R.main, postOffice.x, postOffice.z) + 6, -1.4);
+  return {
+    update, collide, hazard, surfaceY, isWater, onBridge, clampBridge, setSeason,
+    shops: shops.map(s => ({ key: s.key, x: s.door[0], z: s.door[1], h: s.rot })), homes, vending,
+    spawn: { x: spawn.x, z: spawn.z, h: spawn.h }, roads, river: RIVER, riverHalf: RIVER_HALF, hill: HILL, railZ: RAIL_Z,
+    lampMaterials: [...lampMaterials], benches, npcs, trucks, train, colliders, bridges, land, chunks,
+  };
+}
