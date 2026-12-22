@@ -769,8 +769,8 @@ function handle(id, d){
     if (dr && dr.look?.kind === 'truck'){
       // a truck crew earns more, shared between the driver and the helper
       const all = Math.round(pay * TRUCK_BONUS), half = Math.round(all / 2);
-      p.score += half; dr.score += all - half;
-      sendTo(id, { t: 'paid', n: half }); sendTo(p.crew, { t: 'paid', n: all - half });
+      p.score += half; dr.score += half;
+      sendTo(id, { t: 'paid', n: half }); sendTo(p.crew, { t: 'paid', n: half });
       event(`${dr.name} and ${p.name} delivered the ${info.label.toLowerCase()} by truck · +${half} coins each`);
     } else {
       p.score += pay; sendTo(id, { t: 'paid', n: pay });
