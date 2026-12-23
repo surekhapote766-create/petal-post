@@ -8,7 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CREATORS as V, animate as animateVillage } from './models/village.js';
 import { CREATORS as FOOD, animate as animateFood } from './models/foodshops.js';
 import { CREATORS as SHRINE } from './models/shrine.js';
-Object.assign(V, FOOD); Object.assign(V, SHRINE);   // new torii, stone lanterns and pagoda replace the old ones everywhere
+import { CREATORS as ROOMS } from './models/rooms.js';
+Object.assign(V, FOOD); Object.assign(V, SHRINE); Object.assign(V, ROOMS);   // new torii, stone lanterns and pagoda replace the old ones everywhere
 import { CREATORS as P, animate as animateNpc } from './models/npcs.js';
 import { makeLand, landMesh, roadMesh, asphaltTexture, riverMesh, riverRocks, samplePath, WATER_Y, BED_Y, createGameTree, setTreeSeason, TREE_MATS } from './models/nature.js';
 
@@ -16,6 +17,7 @@ export const LIMIT = 150;
 // footprints (half width, half depth, centre z offset) in each model's own space, facing +Z
 const FOOT = {
   house: [2.6, 2.1, 0], shop: [2.6, 2.1, 0], sushiShop: [2.6, 2.1, 0], takoyakiStand: [2.6, 2.1, 0], wagashiShop: [2.6, 2.1, 0], izakaya: [2.6, 2.1, 0], postOffice: [3.6, 2.6, 0], shrine: [3.0, 2.7, 0.3], pagoda: [5.0, 5.0, 0], pavilion: [2.5, 2.5, 0], entrance: [0.6, 0.6, 0], rock: [0.9, 0.7, 0], bush: [0.5, 0.5, 0], steppingStone: [0.4, 0.4, 0],
+  konbini: [3.2, 2.5, 0],
   yatai: [1.3, 0.75, 0], well: [0.85, 0.85, 0], station: [4.8, 1.55, 0], farmhouse: [3.1, 2.5, 0.3], bathhouse: [3.6, 2.6, 0],
   bench: [1.0, 0.35, 0], stoneLantern: [0.45, 0.45, 0], sakura: [0.4, 0.4, 0], vendingMachine: [0.55, 0.45, 0],
 };
@@ -105,7 +107,7 @@ export function buildWorld(scene, { low }){
 
   // the exact height of the ground mesh as drawn (it is a grid of triangles, coarser than land.height on steep slopes),
   // so buildings, NPCs and players stand on the ground you see instead of floating or sinking on slopes
-  const GS = 340, GN = low ? 152 : 208, GC = GS / GN, TILES = 4;
+  const GS = 340, GN = 176, GC = GS / GN, TILES = 4;
   function meshH(x, z){
     const fx = (x + GS / 2) / GC, fz = (z + GS / 2) / GC;
     if (fx < 0 || fz < 0 || fx >= GN || fz >= GN) return land.height(x, z);
@@ -220,6 +222,33 @@ export function buildWorld(scene, { low }){
   }
   const free = (x, z, rad) => solids.every(s => Math.hypot(s.x - x, s.z - z) > s.r + rad);
   const benches = [];          // where riders can sit down and enjoy the view
+  // ---------- painted shadows: soft dark patches laid on the ground under buildings, trees and props ----------
+  // they cost one draw call for the whole map; only the players get a live shadow from the sun
+  const blobTex = (round) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    if (round){ const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#bbb'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
+    else { g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64); g.filter = 'blur(5px)'; g.fillStyle = '#fff'; g.fillRect(7, 7, 50, 50); }   // the mask is read from brightness
+    const t = new THREE.CanvasTexture(c); return t; };
+  const paintMat = round => new THREE.MeshBasicMaterial({ color: '#1e1626', alphaMap: blobTex(round), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const PAINT_MAT = { round: paintMat(true), box: paintMat(false) };
+  const PAINT_SIZE = { sakura: [2.3, 2.3, 1], stoneLantern: [0.8, 0.8, 1], bench: [1.3, 0.7, 0], vendingMachine: [0.9, 0.75, 0], well: [1.2, 1.2, 1], torii: [2.6, 0.7, 0], bush: [1, 1, 1], rock: [1, 1, 1] };
+  function buildPaint(list, round){
+    if (!list.length) return null;
+    const geos = [];
+    for (const p of list){
+      const g = new THREE.PlaneGeometry(1, 1, 3, 3); g.rotateX(-Math.PI / 2);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++){
+        const lx = pos.getX(i) * p.w * 2, lz = pos.getZ(i) * p.d * 2;
+        const x = p.x + lx * p.c + lz * p.s, z = p.z - lx * p.s + lz * p.c;
+        pos.setXYZ(i, x, Math.max(meshH(x, z), p.y) + 0.07, z);
+      }
+      geos.push(g);
+    }
+    const m = new THREE.Mesh(mergeGeometries(geos, false), PAINT_MAT[round ? 'round' : 'box']); geos.forEach(g => g.dispose());
+    m.name = 'painted-shadows'; m.renderOrder = 1; m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); return m;
+  }
+  const paintRound = [], paintBox = [];
+  const BLOB_GEO = new THREE.PlaneGeometry(1, 1); BLOB_GEO.rotateX(-Math.PI / 2);
   function place(kind, x, z, rot = 0, opts = {}){
     const m = kind === 'sakura' ? createGameTree() : V[kind]();
     const f = (({ hw, hd, oz }, k) => ({ hw: hw * k, hd: hd * k, oz: oz * k }))(footprint(kind), opts.scale || 1);
@@ -236,6 +265,8 @@ export function buildWorld(scene, { low }){
     if (kind === 'torii' || kind === 'entrance') for (const k of [-1, 1]){ const px = x + c * 1.9 * (opts.scale || 1) * k, pz = z - s * 1.9 * (opts.scale || 1) * k; colliders.push({ x: px, z: pz, hw: 0.3, hd: 0.3, c: 1, s: 0, br: 0.45, kind }); }
     solids.push({ x, z, r: Math.max(f.hw, f.hd) + (opts.gap ?? 0.8) });
     if (kind === 'bench') benches.push({ x, z, h: rot, y: y + 0.5 });
+    if (!opts.noPaint){ const k = opts.scale || 1, ps = PAINT_SIZE[kind], round = ps ? ps[2] : 0, w = ps ? ps[0] * k : f.hw * 1.12 + 1.3, d = ps ? ps[1] * k : f.hd * 1.12 + 1.3, ox = ps ? 0.3 : 0.7, oz = ps ? 0.2 : 0.5;
+      (round ? paintRound : paintBox).push({ x: x + s * f.oz + ox, z: z + c * f.oz + oz, y, w, d, c, s }); }
     return { m, x, z, rot, door: [x + s * (f.hd + f.oz + 1.1), z + c * (f.hd + f.oz + 1.1)], c, s, y };
   }
   // a spot beside a road: `side` +1 left / -1 right, `depth` = half depth of the thing, facing the road
@@ -264,6 +295,16 @@ export function buildWorld(scene, { low }){
     { key: 'yakitori', ...landmark('izakaya', R.ring, 95, -85, 1) },
   ];
   { const y = roadside(R.lane, sAt(R.lane, 32, 10) + 7, 1, 0.75); place('yatai', y.x, y.z, y.rot); }
+  // two Sakura Mart general stores: food, drinks, cooking ingredients and clothes
+  // search along the road from the wanted spot for flat, free ground (never on a hillside or the river bank)
+  function flatSpot(kind, road, x, z, side){
+    const f = footprint(kind), rad = Math.max(f.hw, f.hd), s0 = sAt(road, x, z);
+    for (let k = 0; k < 40; k++){ const ds = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 4;
+      for (const sd of [side, -side]){ const sp = roadside(road, s0 + ds, sd, f.hd + f.oz, 1.6);
+        if (groundOk(sp.x, sp.z, rad + 0.5) && free(sp.x, sp.z, rad + 0.6) && !land.onRiver(sp.x, sp.z, rad + 3) && land.roadDist(sp.x, sp.z) > rad - 0.4) return place(kind, sp.x, sp.z, sp.rot); } }
+    return landmark(kind, road, x, z, side);
+  }
+  const marts = [flatSpot('konbini', R.main, 10, 30, 1), flatSpot('konbini', R.ring, 60, -110, -1)];
   const shrine = landmark('shrine', R.lane, -82, 9, -1, { gap: 9 });
   { const t = roadside(R.lane, sAt(R.lane, -82, 9), -1, 0, 3.2); place('torii', t.x, t.z, t.rot, { noCollide: true, gap: 0.4 });
     for (const k of [-1, 1]){ const l = roadside(R.lane, sAt(R.lane, -82, 9) + k * 3.2, -1, 0, 6.5); place('stoneLantern', l.x, l.z, l.rot, { gap: 0.2 }); } }
@@ -359,7 +400,7 @@ export function buildWorld(scene, { low }){
     }
     // the whole mountainside is covered in cherry blossoms
     const mr2 = rng(55);
-    for (let i = 0, k = 0; i < 2500 && k < (low ? 60 : 130); i++){
+    for (let i = 0, k = 0; i < 2500 && k < 100; i++){
       const a = mr2() * Math.PI * 2, d = PLAZA_R + 3 + mr2() * (HILL.r - PLAZA_R - 2), x = HILL.x + Math.cos(a) * d, z = HILL.z + Math.sin(a) * d;
       if (Math.max(Math.abs(x), Math.abs(z)) > LIMIT - 3 || land.roadDist(x, z) < 2.6 || !free(x, z, 1.2)) continue;
       place('sakura', x, z, a * 9, { y: meshH(x, z) - 0.25, gap: 0.6, scale: 1 + mr2() * 0.45 }); k++;
@@ -380,7 +421,7 @@ export function buildWorld(scene, { low }){
   const homes = [];
   for (const road of roads){
     if (road.name === 'hill') continue;
-    const n = road.path.length - 1, step = (low ? 19 : 13) + (road.name === 'ring' ? 4 : 0);
+    const n = road.path.length - 1, step = 15 + (road.name === 'ring' ? 4 : 0);
     for (const side of [-1, 1]){
       for (let s = 6 + rand() * 4; s < n - 6; s += step + rand() * 5){
         const pick = rand(), kind = pick < 0.6 ? 'house' : pick < 0.74 ? 'shop' : 'sakura';
@@ -392,7 +433,7 @@ export function buildWorld(scene, { low }){
     }
   }
   // benches on the river banks, facing the water
-  for (let i = 30, k = 0; i < RIVER.length && k < (low ? 4 : 7); i += 23){
+  for (let i = 30, k = 0; i < RIVER.length && k < 7; i += 23){
     const [x0] = RIVER[i]; if (Math.abs(x0) > LIMIT - 12) continue;
     const c = along(RIVER, i, 0);
     spot: for (const side of k % 2 ? [-1, 1] : [1, -1]) for (const o of [2.4, 3.4, 4.6]){
@@ -405,13 +446,13 @@ export function buildWorld(scene, { low }){
     const [x, z] = RIVER[i]; if (Math.abs(x) > LIMIT - 6) continue;
     for (const side of [-1, 1]){ const p = along(RIVER, i, side * (RIVER_HALF + 5.5)); if (groundOk(p.x, p.z, 0.6) && free(p.x, p.z, 1.4) && land.roadDist(p.x, p.z) > 1.8) place('sakura', p.x, p.z, rand() * 6); }
   }
-  for (let i = 0, n = 0; i < 1500 && n < (low ? 70 : 140); i++){
+  for (let i = 0, n = 0; i < 1500 && n < 110; i++){
     const x = (rand() * 2 - 1) * (LIMIT - 6), z = (rand() * 2 - 1) * (LIMIT - 6);
     if (Math.abs(z - RAIL_Z) < 5 || !groundOk(x, z, 0.6) || land.roadDist(x, z) < 2.2 || land.onRiver(x, z, 4) || !free(x, z, 1.6)) continue;
     place('sakura', x, z, rand() * 6); n++;
   }
   // a band of trees beyond the edge, where the valley rises into the mountains
-  for (let i = 0, n = 0; i < 600 && n < (low ? 40 : 90); i++){
+  for (let i = 0, n = 0; i < 600 && n < 70; i++){
     const a = rand() * Math.PI * 2, d = 162 + rand() * 40, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 1.1;
     if (land.onRiver(x, z, 5) || land.height(x, z) < 0) continue;
     const t = createGameTree(); t.position.set(x, land.height(x, z) - 0.2, z); t.rotation.y = a; t.scale.setScalar(1.2 + rand() * 0.6); chunkOf(x, z).add(t); n++;
@@ -421,6 +462,7 @@ export function buildWorld(scene, { low }){
   for (const a of animated){ a.owner.updateMatrixWorld(true); const wp = new THREE.Group(); wp.matrix.copy(a.owner.matrixWorld); wp.matrixAutoUpdate = false; a.node.parent.remove(a.node); wp.add(a.node); scene.add(wp); a.wrap = wp; }
   const lampMaterials = new Set();
   for (const g of chunks.values()) for (const m of bake(g)) lampMaterials.add(m.material);
+  buildPaint(paintRound, true); buildPaint(paintBox, false);
 
   // =====================================================================
   //  NPCs
@@ -429,8 +471,10 @@ export function buildWorld(scene, { low }){
   function npc(kind, keep = ['tail', 'neck', 'bikeWheel', 'dogTail', 'peck', 'broom']){
     const m = P[kind](); m.name = 'npc-' + kind;
     for (const o of bake(m, keep)) lampMaterials.add(o.material);
-    m.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+    m.traverse(o => { if (o.isMesh){ o.castShadow = false; o.receiveShadow = true; } });
     const root = new THREE.Group(); root.add(m); scene.add(root);
+    if (kind !== 'train'){ const big = ['deer', 'cyclist', 'keiTruck', 'train'].includes(kind), small = ['cat', 'chicken', 'crow', 'dog'].includes(kind);
+      const r = kind === 'keiTruck' ? 1.6 : big ? 1 : small ? 0.4 : 0.55, b = new THREE.Mesh(BLOB_GEO, PAINT_MAT.round); b.scale.set(r * 2, 1, (kind === 'keiTruck' || kind === 'train' ? 2.2 : 1) * r * 2); b.position.y = 0.06; b.renderOrder = 1; root.add(b); }
     return root;
   }
   // walkers on the road edges, back and forth along a stretch of road
@@ -469,8 +513,10 @@ export function buildWorld(scene, { low }){
   }
 
   const ringLen = L(R.ring);
+  const Q = { npc: low ? 80 : 115, cf: low ? 175 : 260 };   // draw distances (the graphics setting changes them)
+  const setQuality = q => Object.assign(Q, q);
   function update(T, dt, cam){
-    const far = low ? 80 : 115;
+    const far = Q.npc;
     for (const n of npcs){
       let x, z, h, moving = false;
       if (n.type === 'walk'){
@@ -495,7 +541,7 @@ export function buildWorld(scene, { low }){
     train.x = trainX(T); train.root.position.set(train.x, land.height(train.x, RAIL_Z), RAIL_Z); train.root.rotation.y = Math.PI / 2; train.root.visible = Math.abs(train.x) < RAIL_END + 2;
     for (const a of animated){ animateVillage(a.wrap, T); animateFood(a.wrap, T); }
     water.userData.flow(T);
-    const cf = low ? 175 : 260;
+    const cf = Q.cf;
     for (const g of chunks.values()) g.visible = Math.hypot(g.userData.cx - cam.x, g.userData.cz - cam.z) < cf;
   }
 
@@ -535,8 +581,12 @@ export function buildWorld(scene, { low }){
   function setSeason(s){ setTreeSeason(s); inner.userData.setSeason(s); outer.userData.setSeason(s); }
 
   const spawn = along(R.main.path, sAt(R.main, postOffice.x, postOffice.z) + 6, -1.4);
+  // nothing in the world casts a live shadow any more: the painted patches stand in for it
+  scene.traverse(o => { if (o.isMesh || o.isInstancedMesh) o.castShadow = false; });
   return {
-    update, collide, hazard, surfaceY, isWater, onBridge, clampBridge, setSeason,
+    marts: marts.map(b => ({ x: b.door[0], z: b.door[1], h: b.rot, bx: b.x, bz: b.z })),
+    paintBlob: (w, d) => { const b = new THREE.Mesh(BLOB_GEO, PAINT_MAT.round); b.scale.set(w * 2, 1, d * 2); b.position.y = 0.06; b.renderOrder = 1; b.name = 'player-blob'; return b; },
+    update, setQuality, collide, hazard, surfaceY, isWater, onBridge, clampBridge, setSeason,
     shops: shops.map(s => ({ key: s.key, x: s.door[0], z: s.door[1], h: s.rot })), homes, vending,
     spawn: { x: spawn.x, z: spawn.z, h: spawn.h }, roads, river: RIVER, riverHalf: RIVER_HALF, hill: HILL, railZ: RAIL_Z,
     lampMaterials: [...lampMaterials], benches, npcs, trucks, train, colliders, bridges, land, chunks,
