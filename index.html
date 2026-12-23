@@ -126,6 +126,31 @@
 #fcpads{display:none;position:absolute;right:14px;bottom:24px;flex-direction:column;gap:12px}
 body.touch.freecam #fcpads.touch-only{display:flex}
 #fcpads button{width:64px;height:64px;border-radius:50%;border:none;background:#fffaf2d0;font-size:24px;color:#3b2a22}
+/* phones held sideways are only ~300-400 px tall: a compact HUD (icon buttons, one-line mission, smaller pads) */
+@media (max-height: 520px){
+  #top{top:4px;left:4px;right:4px}
+  .col{gap:3px}
+  .chip{padding:3px 7px;font-size:11px;border-radius:9px}
+  .chip button{margin-left:3px;padding:3px 6px;font-size:11px;border-radius:7px}
+  .chip button[data-s]{font-size:0;padding:3px 7px}
+  .chip button[data-s]::before{content:attr(data-s);font-size:13px}
+  #timer{font-size:15px}
+  #daychip{font-size:10px}
+  body #needs{gap:5px}body #needs .nd{font-size:10px;gap:2px}body #needs .nb{width:30px;height:5px}
+  body #mission{max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+  body #mission small{display:none}
+  #feed{font-size:10.5px}#feed div{padding:2px 6px}
+  #goaltext{font-size:11.5px;padding:3px 8px}
+  #arrow{width:26px;height:26px}
+  #board{font-size:11px}#board div{min-width:96px}
+  #speed .num{font-size:22px}
+  #pads{right:8px;bottom:8px;gap:8px}#pads .stack{gap:8px}
+  #pads button{width:60px;height:60px;font-size:11px}
+  #pads #boost{width:72px;height:72px}#pads #item{width:54px;height:54px;font-size:10px}#pads #ride{width:52px;height:52px;font-size:10px}
+  #fs{bottom:4px;left:4px}#fs button{font-size:10px;padding:3px 6px}
+  body #prompt{bottom:96px !important;font-size:12px;padding:6px 11px}
+  #chat{bottom:26px}
+}
 body.freecam #goal, body.freecam #speed, body.freecam #pads, body.freecam #menu{display:none !important}
 </style>
 <script type="importmap">
@@ -153,7 +178,7 @@ body.freecam #goal, body.freecam #speed, body.freecam #pads, body.freecam #menu{
     <button class="btn" id="create">Create room</button>
     <div class="row"><input id="code" maxlength="5" placeholder="CODE"><button class="btn alt" id="join">Join</button></div>
     <div class="err" id="err"></div>
-    <div class="help">How to deliver: ride to a shop, get off and walk to the counter to collect the parcel, carry it back to your scooter, ride to the customer, then get off and walk it to their door.<br>Phone: left thumb steers (and walks), right thumb brakes, boosts, uses power-ups and gets off / on. The scooter drives forward by itself.<br>Computer: W/↑ go · S/↓ brake · A/D or ←/→ steer · Shift boost (run on foot) · Space power-up · F get off / on.</div>
+    <div class="help">How to deliver: ride to a shop, get off and walk to the counter to collect the parcel, carry it back to your scooter, ride to the customer, then get off and walk it to their door.<br>Phone: left thumb on the stick: push up to go, sideways to steer, down to brake (it walks you on foot too). Right thumb: brake, boost, power-ups, get off / on.<br>Computer: W/↑ go · S/↓ brake · A/D or ←/→ steer · Shift boost (run on foot) · Space power-up · F get off / on.</div>
   </div>
 </div>
 
@@ -191,7 +216,7 @@ body.freecam #goal, body.freecam #speed, body.freecam #pads, body.freecam #menu{
     <div class="col">
       <div class="chip"><span id="timer">5:00</span> <span id="phase"></span><button id="start" style="display:none">Open shops</button></div>
       <div class="chip" id="daychip">Spring</div>
-      <div class="chip"><button id="wbtn">☰ Rider &amp; garage</button><button id="cambtn">🎥 CAM</button><button id="chatbtn">💬 Chat</button><button id="gfxbtn">⚙ Auto</button>🪙 <b class="coinnum">0</b></div>
+      <div class="chip"><button id="wbtn" data-s="☰">☰ Rider &amp; garage</button><button id="cambtn" data-s="🎥">🎥 CAM</button><button id="chatbtn" data-s="💬">💬 Chat</button><button id="gfxbtn" data-s="⚙">⚙ Auto</button>🪙 <b class="coinnum">0</b></div>
       <div class="chip" id="roomchip" style="display:none">Room <b id="roomCode"></b><button id="copy">Copy invite</button></div>
       <div id="feed"></div>
     </div>
@@ -540,8 +565,8 @@ function syncBananas(list){
 }
 
 // ---------------- input ----------------
-// Phones: the scooter drives forward by itself. Computers: it only goes while W / ↑ is held.
-let autoGas = isTouch;
+// Nothing moves by itself: phones push the stick up to go, computers hold W / ↑.
+let autoGas = false;          // nothing drives by itself: phones use the stick (up = go), computers W
 const keys = { left: 0, right: 0, gas: 0, brake: 0, boost: 0 };
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', ShiftLeft: 'boost', ShiftRight: 'boost' };
 addEventListener('keydown', e => {
@@ -566,15 +591,14 @@ const touch = { steer: 0, moveY: 0, brake: 0, boost: 0 };
   let id = null, x0 = 0, y0 = 0;
   const zone = $('joyzone'), base = $('joybase'), knob = $('joyknob');
   zone.addEventListener('pointerdown', e => {
-    autoGas = true;
     if (id !== null) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY;
     base.style.left = x0 + 'px'; base.style.top = (y0 - zone.getBoundingClientRect().top) + 'px'; base.style.display = 'block';
   });
   zone.addEventListener('pointermove', e => {
     if (e.pointerId !== id) return;
     const dx = Math.max(-50, Math.min(50, e.clientX - x0));
-    // on the scooter the stick only steers; on foot it also walks forward / back
-    const dy = onFoot ? Math.max(-50, Math.min(50, e.clientY - y0)) : 0;
+    // one stick: sideways steers, up goes (rides or walks forward), down brakes or walks back
+    const dy = Math.max(-50, Math.min(50, e.clientY - y0));
     touch.steer = dx / 50; touch.moveY = -dy / 50;
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
   });
@@ -582,13 +606,14 @@ const touch = { steer: 0, moveY: 0, brake: 0, boost: 0 };
   zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   for (const key of ['brake', 'boost']){
     const b = $(key);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); autoGas = true; touch[key] = 1; b.classList.add('on'); });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); touch[key] = 1; b.classList.add('on'); });
     const off = e => { e.preventDefault(); touch[key] = 0; b.classList.remove('on'); };
     b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
   }
-  $('item').addEventListener('pointerdown', e => { e.preventDefault(); autoGas = true; useItem(); });
-  $('ride').addEventListener('pointerdown', e => { e.preventDefault(); autoGas = true; toggleRide(); });
+  $('item').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); });
+  $('ride').addEventListener('pointerdown', e => { e.preventDefault(); toggleRide(); });
   $('fsbtn').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation?.lock?.('landscape'); } catch {} };
+  document.addEventListener('fullscreenchange', () => { $('fs').style.visibility = document.fullscreenElement ? 'hidden' : ''; });   // no need for the button once full screen
 }
 
 // ---------------- my rider ----------------
@@ -605,9 +630,9 @@ const throttle = (k, s) => { const t = now(); if ((cool[k] || 0) > t) return fal
 function stepMe(dt){
   const t = now();
   let steer = Math.max(-1, Math.min(1, (keys.right - keys.left) || touch.steer));
-  const braking = keys.brake || touch.brake;
+  const braking = keys.brake || touch.brake || touch.moveY < -0.45;
   const drink = drinkUntil > t;
-  const gas = autoGas || keys.gas || drink;
+  const gas = keys.gas || touch.moveY > 0.25 || touch.boost || drink;     // phones: push the stick up (or hold BOOST) to ride
   const boosting = !braking && gas && (drink || ((keys.boost || touch.boost) && boost > 0.02));
   if (boosting && !drink) boost = Math.max(0, boost - dt * 0.55); else boost = Math.min(1, boost + dt * 0.14);
   if (slipT > 0){ slipT -= dt; me.h += 9 * dt; steer = 0; me.v *= 1 - 2 * dt; }
@@ -1292,6 +1317,7 @@ function startGame(){
   me.root.add(headlight, headlight.target);
   playing = true; document.body.classList.add('playing');
   $('lobby').style.display = 'none'; $('hud').style.display = 'block';
+  if (isTouch) feed('Push the left stick up to ride · sideways to steer · down to brake');
   if (roomCode){ $('roomchip').style.display = 'block'; $('roomCode').textContent = roomCode; }
 }
 let headlight = null;

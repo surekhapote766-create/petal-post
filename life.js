@@ -144,7 +144,7 @@ export function createLife(A){
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const col = $('daychip').parentElement;
   const needs = document.createElement('div'); needs.className = 'chip'; needs.id = 'needs';
-  needs.innerHTML = [['hp', '❤️', '#e0465a'], ['food', '🍙', '#e8a23c'], ['water', '💧', '#3a9ad9']].map(([k, ic, c]) => `<span class="nd" id="nd-${k}" title="${k}">${ic}<span class="nb"><i id="nb-${k}" style="background:${c}"></i></span></span>`).join('') + '<button id="bagbtn">🎒 Bag</button>';
+  needs.innerHTML = [['hp', '❤️', '#e0465a'], ['food', '🍙', '#e8a23c'], ['water', '💧', '#3a9ad9']].map(([k, ic, c]) => `<span class="nd" id="nd-${k}" title="${k}">${ic}<span class="nb"><i id="nb-${k}" style="background:${c}"></i></span></span>`).join('') + '<button id="bagbtn" data-s="🎒">🎒 Bag</button>';
   $('daychip').after(needs);
   const mission = document.createElement('div'); mission.className = 'chip'; mission.id = 'mission'; needs.after(mission);
   const prompt = document.createElement('div'); prompt.id = 'prompt'; $('hud').appendChild(prompt);
