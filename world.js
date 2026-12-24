@@ -24,6 +24,12 @@ const FOOT = {
 function rng(seed){ let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+// Materials that differ only in colour are merged into one, with the colour stored per vertex: the picture is the same,
+// but a village chunk needs a handful of draw calls instead of dozens. Tree crowns keep their own (seasons recolour them).
+const NOMERGE = new Set(Object.values(TREE_MATS));
+const sigOf = m => (NOMERGE.has(m) || !m.isMeshStandardMaterial || m.vertexColors) ? m.uuid
+  : ['std', m.map?.uuid, m.roughness, m.metalness, m.emissive.getHex(), m.emissiveIntensity, m.emissiveMap?.uuid, m.transparent, m.opacity, m.flatShading, m.side, m.alphaTest, m.depthWrite, m.toneMapped, m.fog].join('|');
+const SHARED = new Map();          // signature -> the one merged material
 // merge every mesh under root into one mesh per material, except parts under the named (animated) nodes
 function bake(root, keep = []){
   root.updateMatrixWorld(true);
@@ -38,14 +44,17 @@ function bake(root, keep = []){
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    const k = o.material.uuid;
-    if (!groups.has(k)) groups.set(k, { m: o.material, list: [] });
+    const m = o.material, k = sigOf(m), tint = k !== m.uuid;
+    if (tint){ const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++){ c[i * 3] = m.color.r; c[i * 3 + 1] = m.color.g; c[i * 3 + 2] = m.color.b; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+    if (!groups.has(k)) groups.set(k, { m, tint, list: [] });
     groups.get(k).list.push(g); drop.push(o);
   });
   for (const o of drop) o.parent.remove(o);
   const out = [];
-  for (const { m, list } of groups.values()){
-    const merged = new THREE.Mesh(mergeGeometries(list, false), m);
+  for (const [k, { m, tint, list }] of groups.entries()){
+    let mat = m;
+    if (tint){ mat = SHARED.get(k); if (!mat){ mat = m.clone(); mat.color.set('#ffffff'); mat.vertexColors = true; SHARED.set(k, mat); } }
+    const merged = new THREE.Mesh(mergeGeometries(list, false), mat);
     merged.castShadow = true; merged.receiveShadow = true;
     merged.matrixAutoUpdate = false; merged.updateMatrix(); root.add(merged); out.push(merged);
     list.forEach(x => x.dispose());

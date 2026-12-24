@@ -155,7 +155,7 @@ body.freecam #goal, body.freecam #speed, body.freecam #pads, body.freecam #menu{
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.min.js",
   "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
 } }
 </script>
@@ -245,6 +245,7 @@ import { createAvatar, sitPose, CHARACTERS, GENDER, CLOTHES, SLOTS, SLOT_NAMES, 
 import { createLife } from './life.js';
 const AV_SCALE = 0.82;
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildWorld, LIMIT as WORLD_LIMIT } from './world.js';
 import { createSky } from './sky.js';
 import { createCustomer, createParcel, animate as natureAnimate } from './models/nature.js';
@@ -518,6 +519,24 @@ function showCustomer(c){
   scene.add(customer);
 }
 
+// a vehicle is built from dozens of small parts: merge them into one mesh per material (the wheels stay separate so
+// they can spin). Same look, a few draw calls instead of about sixty, for every rider on screen.
+function mergeModel(root){
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), by = new Map(), drop = [];
+  const moving = o => { for (let a = o; a && a !== root; a = a.parent) if (a.userData.wheel || /^wheel/.test(a.name)) return true; return false; };
+  root.traverse(o => {
+    if (!o.isMesh || moving(o)) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(g); drop.push(o);
+  });
+  for (const o of drop) o.parent.remove(o);
+  for (const [m, list] of by){ const merged = new THREE.Mesh(mergeGeometries(list, false), m); merged.castShadow = merged.receiveShadow = true; root.add(merged); list.forEach(x => x.dispose()); }
+  if (!root.userData.wheel && !/^wheel/.test(root.name)){ const wheels = []; root.traverse(o => { if (o !== root && (o.userData.wheel || /^wheel/.test(o.name))) wheels.push(o); }); wheels.forEach(w => { if (!wheels.some(x => x !== w && x.getObjectById(w.id))) mergeModel(w); }); }
+}
 // riders: root (position + heading) > lean > approved scooter model
 function makeRider(lk, name, withTag){
   const root = new THREE.Group(), lean = new THREE.Group();
@@ -526,7 +545,8 @@ function makeRider(lk, name, withTag){
   lean.add(model); root.add(lean);
   let rider = null;
   if (KINDS[kind].seat){ const a = createAvatar(CHARACTERS[lk.char] ? lk.char : 'classic', lk.fit); sitPose(a); a.root.scale.setScalar(AV_SCALE); a.root.position.set(0, KINDS[kind].seat[0] - 0.86 * AV_SCALE + 0.04, KINDS[kind].seat[1] + 0.05); lean.add(a.root); rider = a.root; }
-  const mats = []; model.traverse(o => { if (o.isMesh){ o.material = o.material.clone(); mats.push(o.material); o.castShadow = true; o.receiveShadow = true; } });
+  const mats = [], cl = new Map(); model.traverse(o => { if (o.isMesh){ if (!cl.has(o.material)){ const c = o.material.clone(); cl.set(o.material, c); mats.push(c); } o.material = cl.get(o.material); o.castShadow = true; o.receiveShadow = true; } });
+  mergeModel(model);
   { const big = kind === 'truck' ? 1.5 : kind === 'van' ? 1.25 : 0; const b = world.paintBlob(big || 0.6, big ? big * 2.1 : 1.25); b.visible = !gfx.shadows; root.add(b); }   // painted shadow when live shadows are off
   root.rotation.order = 'YXZ';
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 10), new THREE.MeshBasicMaterial({ color: '#f7a8c4', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
@@ -1104,18 +1124,21 @@ function myRules(){
     for (const [id, x, z] of S.ban) if (dist(me.x, me.z, x, z) < 1.3){ ask({ t: 'slip', b: id }); slipT = 0.9; me.v *= 0.35; hurt(12, 'Slipped on a banana'); break; }
   }
 }
+// the HUD is refreshed every frame, but the page is only touched when a value really changes (cheap on phones)
+const domCache = new Map();
+function setDom(id, prop, v){ const k = id + '.' + prop; if (domCache.get(k) === v) return; domCache.set(k, v); const e = $(id); if (prop[0] === 's' && prop !== 'src') e.style[prop.slice(1)] = v; else e[prop] = v; }
 function updateHud(){
   const t = now();
   // the clock only runs while you carry an order
   const left = carry ? carry.deadline - t : 0;
-  $('timer').textContent = carry ? '⏱ ' + mmss(left) : walkTest ? 'Free ride' : S.ph === 'play' ? 'No order' : 'Free ride';
+  setDom('timer', 'textContent', carry ? '⏱ ' + mmss(left) : walkTest ? 'Free ride' : S.ph === 'play' ? 'No order' : 'Free ride');
   $('timer').classList.toggle('low', !!carry && left < 20);
-  $('phase').textContent = S.ph === 'free' ? (isHost ? '' : '· waiting for host') : '';
-  $('start').style.display = isHost && S.ph === 'free' ? 'inline-block' : 'none';
-  $('kmh').textContent = Math.round((onFoot ? walker.speed || 0 : Math.abs(me.v)) * 3.6);
-  $('boostfill').style.width = (drinkUntil > t ? 100 : boost * 100).toFixed(0) + '%';
-  $('itemslot').style.display = item ? 'inline-block' : 'none';
-  $('itemslot').textContent = item ? ITEM_LABEL[item] : '';
+  setDom('phase', 'textContent', S.ph === 'free' ? (isHost ? '' : '· waiting for host') : '');
+  setDom('start', 'sdisplay', isHost && S.ph === 'free' ? 'inline-block' : 'none');
+  setDom('kmh', 'textContent', Math.round((onFoot ? walker.speed || 0 : Math.abs(me.v)) * 3.6));
+  setDom('boostfill', 'swidth', (drinkUntil > t ? 100 : boost * 100).toFixed(0) + '%');
+  setDom('itemslot', 'sdisplay', item ? 'inline-block' : 'none');
+  setDom('itemslot', 'textContent', item ? ITEM_LABEL[item] : '');
   // goal arrow: to my delivery house, or to the nearest shop with a package
   let gx = null, gz = null, text = '';
   const f = onFoot ? walker : me, getOff = isTouch ? 'tap EXIT' : 'press F', getOn = isTouch ? 'tap ENTER' : 'press F';
@@ -1165,27 +1188,27 @@ function updateHud(){
   if (onFoot && !aboard){ const On = getOn[0].toUpperCase() + getOn.slice(1);
     if (walker.sit) text = `Enjoying the view · ${On} or walk to stand up`;
     else if (menuShop < 0 && nearBench(walker.x, walker.z) && dist(walker.x, walker.z, me.x, me.z) > ENTER_DIST + (me.K.r - 0.7)) text = `${On} to sit on the bench`; }
-  $('goaltext').textContent = text;
+  setDom('goaltext', 'textContent', text);
   if (gx !== null){
     let rel = Math.atan2(gx - f.x, gz - f.z) - f.h;
     rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-    $('arrow').style.transform = `rotate(${-rel}rad)`; $('arrow').style.visibility = 'visible';
-  } else $('arrow').style.visibility = 'hidden';
+    setDom('arrow', 'stransform', `rotate(${-rel}rad)`); setDom('arrow', 'svisibility', 'visible');
+  } else setDom('arrow', 'svisibility', 'hidden');
   destMarker.g.visible = !!carry;
   if (carry) destMarker.g.position.set(carry.dest[0], world.surfaceY(carry.dest[0], carry.dest[1]), carry.dest[1]);
   showCustomer(carry && S.ph === 'play' ? carry : null);
   shopMarkers.forEach((m, i) => { m.beam.visible = S.ph === 'play' && !!S.pk[i] && dist(f.x, f.z, SHOPS[i].x, SHOPS[i].z) > 9; });
   holdParcel(walker, carry && onFoot ? carry.type : '');
   // time of day and season
-  if (dayNow){ const t = `${dayNow.season[0].toUpperCase() + dayNow.season.slice(1)} · ${dayNow.phase} · ${dayNow.clock}`; if ($('daychip').textContent !== t) $('daychip').textContent = t; }
+  if (dayNow){ const t = `${dayNow.season[0].toUpperCase() + dayNow.season.slice(1)} · ${dayNow.phase} · ${dayNow.clock}`; if ($('daychip').textContent !== t) setDom('daychip', 'textContent', t); }
   drawMinimap(gx, gz);
-  $('pkg').style.display = carry ? 'flex' : 'none';
+  setDom('pkg', 'sdisplay', carry ? 'flex' : 'none');
   if (carry){
     const hp = Math.max(0, carry.hp);
-    $('pkgname').textContent = carry.label;
-    $('hpfill').style.width = hp + '%';
-    $('hpfill').style.background = hp > 60 ? '#6cc07a' : hp > 30 ? '#f2c94c' : '#e8504a';
-    $('hpnum').textContent = Math.round(hp) + '%';
+    setDom('pkgname', 'textContent', carry.label);
+    setDom('hpfill', 'swidth', hp + '%');
+    setDom('hpfill', 'sbackground', hp > 60 ? '#6cc07a' : hp > 30 ? '#f2c94c' : '#e8504a');
+    setDom('hpnum', 'textContent', Math.round(hp) + '%');
   }
 }
 
@@ -1395,6 +1418,9 @@ function frame(dt){
   renderer.toneMappingExposure = life.indoor ? 1.0 : 0.85 + 0.15 * dayNow.day;
   if (playing) updateHud();
 }
+// build every shader up front (in the background where the browser allows it), so nothing stutters the first time
+// a house, a store or another rider comes into view
+renderer.compileAsync?.(scene, camera).catch(() => {});
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
   frame(dt);
