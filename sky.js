@@ -127,7 +127,7 @@ export function createSky(scene, { low = false, radius = 380 } = {}){
     const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
     gr.addColorStop(0, 'rgba(255,255,250,1)'); gr.addColorStop(0.17, 'rgba(255,248,220,1)'); gr.addColorStop(0.2, 'rgba(255,226,160,0.6)');
     gr.addColorStop(0.42, 'rgba(255,205,130,0.18)'); gr.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }),
-    transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+    transparent: true, depthWrite: false, fog: false, toneMapped: true }));
   sunSpr.renderOrder = -9; sunSpr.scale.setScalar(radius * 0.24); root.add(sunSpr);
   const moonSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(g => {
     const gr = g.createRadialGradient(128, 128, 36, 128, 128, 128);
@@ -158,7 +158,7 @@ export function createSky(scene, { low = false, radius = 380 } = {}){
     const moonUp = fn >= 0 && fn <= 1;
     moonDir.set(Math.cos(fn * Math.PI) * (moonUp ? 1 : 1), moonUp ? Math.sin(fn * Math.PI) * 0.9 + 0.05 : -0.5, -0.4).normalize();
     skyU.zen.value.copy(k.z); skyU.hor.value.copy(k.h); skyU.sunCol.value.copy(k.l); skyU.sunDir.value.copy(sunDir); skyU.moonDir.value.copy(moonDir); skyU.moonA.value = 0;   // the sprites below draw the sun and moon
-    sunSpr.position.copy(sunDir).multiplyScalar(radius * 0.9); sunSpr.material.color.copy(k.l).lerp(white, 0.55);
+    sunSpr.position.copy(sunDir).multiplyScalar(radius * 0.9); sunSpr.material.color.copy(k.l).lerp(white, 0.55).multiplyScalar(2.6);   // brighter than any lit wall, so only the sun glows by day
     sunSpr.material.opacity = Math.min(1, Math.max(0, (sunDir.y + 0.05) / 0.1)); sunSpr.visible = sunUp && sunSpr.material.opacity > 0.01;
     moonSpr.position.copy(moonDir).multiplyScalar(radius * 0.88); moonSpr.visible = moonUp;
     moonSpr.material.opacity = Math.min(1, Math.max(0, (moonDir.y + 0.03) / 0.08)) * (0.55 + 0.45 * k.lp);
@@ -204,7 +204,7 @@ export function createSky(scene, { low = false, radius = 380 } = {}){
   }
   // lanterns, windows and vending machines glow brighter at night
   function addLamps(mats){ for (const m of mats){ if (!m.emissive || m.emissive.getHex() === 0 || lampMats.has(m)) continue; m.userData.baseGlow ??= m.emissiveIntensity; lampMats.add(m); } }
-  return { update, sun, hemi, addLamps, get info(){ return info; } };
+  return { update, sun, hemi, addLamps, sunDir, get info(){ return info; } };
 }
 
 function mergeAll(geos){

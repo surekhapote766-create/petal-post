@@ -19,6 +19,7 @@ const S = {
   ochre: mat('#cf7a3c', { roughness: 0.6, side: THREE.DoubleSide }, 'roof'), ochreUnder: mat('#a8703f', { roughness: 0.8, side: THREE.DoubleSide }, 'wood'),
   bronze: mat('#b8913f', { metalness: 0.55, roughness: 0.35 }), glass: mat('#3b4a5a', { roughness: 0.4 }), lattice: mat('#5a3a2a', { roughness: 0.7 }),
   leaf: mat('#5f9a4a', { flatShading: true }), leafDark: mat('#4a7f3c', { flatShading: true }), lamp: C.paper,
+  shoji: mat('#fbf1dc', { emissive: '#ffc874', emissiveIntensity: 0.05 }), chochin: mat('#e0412f', { emissive: '#ff5a24', emissiveIntensity: 0.15, roughness: 0.7 }),
 };
 const UP = new THREE.Vector3(0, 1, 0);
 function rod(g, a, b, r, m, seg = 6){
@@ -135,12 +136,19 @@ export function createPagoda(){
     box(g, w + 0.1, 0.18, w + 0.1, S.red, 0, y + 0.09, 0); box(g, w + 0.1, 0.18, w + 0.1, S.red, 0, y + hgt - 0.09, 0);
     if (i === 0){ box(g, 1.3, 1.7, 0.06, S.lattice, 0, y + 0.95, h2 + 0.02); for (let k = -2; k <= 2; k++) box(g, 0.04, 1.6, 0.08, S.black, k * 0.24, y + 0.95, h2 + 0.05); }
     for (const s of [-1, 1]) for (const k of i === 0 ? [-1.55, 1.55] : [0]){                                       // windows
-      if (!(i === 0 && s > 0)) box(g, 0.7, 0.6, 0.06, S.glass, k, y + hgt * 0.58, s * (h2 + 0.01));
-      box(g, 0.06, 0.6, 0.7, S.glass, s * (h2 + 0.01), y + hgt * 0.58, k);
+      // paper shoji windows: plain by day, warm glow from inside at night
+      if (!(i === 0 && s > 0)) box(g, 0.7, 0.6, 0.06, S.shoji, k, y + hgt * 0.58, s * (h2 + 0.01));
+      box(g, 0.06, 0.6, 0.7, S.shoji, s * (h2 + 0.01), y + hgt * 0.58, k);
     }
     box(g, w + 0.5, 0.32, w + 0.5, S.redDark, 0, y + hgt + 0.16, 0);                                               // bracket band
     const [r0, r1, h, lift] = roofs[i];
     const rf = curvedRoof({ r0: r0 * Math.SQRT2, r1: r1 * Math.SQRT2, h, lift }); rf.position.y = y + hgt + 0.3; g.add(rf);
+    // a red paper lantern hangs from each corner of the eaves (they glow at night)
+    { const c = r0, top = y + hgt + 0.3 + lift * 0.8;
+      for (const [x, z] of [[c, c], [-c, c], [c, -c], [-c, -c]]){
+        box(g, 0.03, 0.42, 0.03, S.black, x, top - 0.21, z);
+        cyl(g, 0.22, 0.22, 0.42, S.chochin, x, top - 0.62, z, 10); cyl(g, 0.17, 0.17, 0.06, S.black, x, top - 0.38, z, 10); cyl(g, 0.17, 0.17, 0.06, S.black, x, top - 0.86, z, 10);
+      } }
     if (i < 2){                                                                                                    // balcony rail on the next storey
       const nb = tiers[i + 1][0] / 2 + 0.35, by = y + hgt + 0.3 + h * 0.75;
       for (const [ax, az, bx, bz] of [[-nb, -nb, nb, -nb], [nb, -nb, nb, nb], [nb, nb, -nb, nb], [-nb, nb, -nb, -nb]]){ rod(g, [ax, by + 0.35, az], [bx, by + 0.35, bz], 0.04, S.red, 5); for (let k = 0; k <= 4; k++) box(g, 0.07, 0.38, 0.07, S.red, ax + (bx - ax) * k / 4, by + 0.17, az + (bz - az) * k / 4); }

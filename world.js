@@ -258,6 +258,7 @@ export function buildWorld(scene, { low }){
   }
   const paintRound = [], paintBox = [];
   const BLOB_GEO = new THREE.PlaneGeometry(1, 1); BLOB_GEO.rotateX(-Math.PI / 2);
+  const pools = [];          // where the stone lanterns stand: each gets a pool of warm light on the ground at night
   function place(kind, x, z, rot = 0, opts = {}){
     const m = kind === 'sakura' ? createGameTree() : V[kind]();
     const f = (({ hw, hd, oz }, k) => ({ hw: hw * k, hd: hd * k, oz: oz * k }))(footprint(kind), opts.scale || 1);
@@ -265,6 +266,7 @@ export function buildWorld(scene, { low }){
     m.position.set(x, y, z); m.rotation.y = rot;
     if (opts.scale) m.scale.setScalar(opts.scale);
     chunkOf(x, z).add(m);
+    if (kind === 'stoneLantern') pools.push([x, y, z, opts.scale || 1]);
     m.traverse(o => { if (o.name === 'smoke' || o.name === 'petals' || o.name === 'grillSmoke') animated.push({ node: o, owner: m }); });
     const c = Math.cos(rot), s = Math.sin(rot);
     if (!opts.noCollide){
@@ -469,6 +471,16 @@ export function buildWorld(scene, { low }){
 
   // detach the moving bits, then merge each chunk
   for (const a of animated){ a.owner.updateMatrixWorld(true); const wp = new THREE.Group(); wp.matrix.copy(a.owner.matrixWorld); wp.matrixAutoUpdate = false; a.node.parent.remove(a.node); wp.add(a.node); scene.add(wp); a.wrap = wp; }
+  // lantern light pools: one instanced, additive, painted glow (no real lights, so night costs nothing extra)
+  const poolMat = new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+      const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,200,120,0.95)'); gr.addColorStop(0.35, 'rgba(255,170,90,0.45)'); gr.addColorStop(1, 'rgba(255,150,70,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(),
+    transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  if (pools.length){
+    const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), im = new THREE.InstancedMesh(geo, poolMat, pools.length), mt = new THREE.Matrix4();
+    pools.forEach(([x, y, z, k], i) => im.setMatrixAt(i, mt.makeScale(4.6 * k, 1, 4.6 * k).setPosition(x, y + 0.07, z)));
+    im.name = 'lantern-pools'; im.visible = false; im.renderOrder = 2; scene.add(im); poolMat.userData.mesh = im;
+  }
   const lampMaterials = new Set();
   for (const g of chunks.values()) for (const m of bake(g)) lampMaterials.add(m.material);
   buildPaint(paintRound, true); buildPaint(paintBox, false);
@@ -598,6 +610,6 @@ export function buildWorld(scene, { low }){
     update, setQuality, collide, hazard, surfaceY, isWater, onBridge, clampBridge, setSeason,
     shops: shops.map(s => ({ key: s.key, x: s.door[0], z: s.door[1], h: s.rot })), homes, vending,
     spawn: { x: spawn.x, z: spawn.z, h: spawn.h }, roads, river: RIVER, riverHalf: RIVER_HALF, hill: HILL, railZ: RAIL_Z,
-    lampMaterials: [...lampMaterials], benches, npcs, trucks, train, colliders, bridges, land, chunks,
+    lampMaterials: [...lampMaterials], lanternGlow: poolMat, benches, npcs, trucks, train, colliders, bridges, land, chunks,
   };
 }

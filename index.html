@@ -246,6 +246,7 @@ import { createLife } from './life.js';
 const AV_SCALE = 0.82;
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createPost } from './post.js';
 import { buildWorld, LIMIT as WORLD_LIMIT } from './world.js';
 import { createSky } from './sky.js';
 import { createCustomer, createParcel, animate as natureAnimate } from './models/nature.js';
@@ -424,6 +425,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
+const post = createPost(renderer, { touch: isTouch });      // glow, sun rays and colour (see post.js)
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#f9d9b0', isTouch ? 70 : 110, isTouch ? 250 : 360);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, isTouch ? 330 : 420);
@@ -445,9 +447,9 @@ sunL.castShadow = true;
 // ---------------- graphics setting: Low / Balanced / High (Auto picks one for this device) ----------------
 // Low has painted shadows only (no shadow pass at all), keeps the picture at 1x and draws less far away.
 const GFX = {
-  low:      { label: 'Low',      note: 'Fastest · painted shadows only',         shadows: false, pr: 1.0,  fog: [55, 200],  cf: 150, npc: 60 },
-  balanced: { label: 'Balanced', note: 'Live player shadow · shorter view', shadows: true, pr: 1.25, fog: [80, 270], cf: 200, npc: 85, map: 512 },
-  high:     { label: 'High',     note: 'Sharpest · soft player shadow', shadows: true, pr: 1.5, fog: [110, 360], cf: 260, npc: 115, map: 1024 },
+  low:      { label: 'Low',      note: 'Fastest · painted shadows only, no glow', post: 0, shadows: false, pr: 1.0,  fog: [55, 200],  cf: 150, npc: 60 },
+  balanced: { label: 'Balanced', note: 'Glow and rich colour · live player shadow', post: 1, shadows: true, pr: 1.25, fog: [80, 270], cf: 200, npc: 85, map: 512 },
+  high:     { label: 'High',     note: 'Glow, sun rays and rich colour · sharpest', post: 2, shadows: true, pr: 1.5, fog: [110, 360], cf: 260, npc: 115, map: 1024 },
 };
 const autoGfx = () => !isTouch ? 'high' : ((navigator.deviceMemory || 4) <= 4 || (navigator.hardwareConcurrency || 4) <= 4) ? 'low' : 'balanced';
 let gfxPick = GFX[store.get('pp-gfx')] ? store.get('pp-gfx') : 'auto', gfx = GFX.high;
@@ -460,6 +462,7 @@ function applyGfx(){
   scene.traverse(o => { if (o.name === 'player-blob') o.visible = !gfx.shadows; });
   PR_MAX = Math.min(devicePixelRatio, gfx.pr); pixelRatio = PR_MAX; renderer.setPixelRatio(pixelRatio);
   scene.fog.near = gfx.fog[0]; scene.fog.far = gfx.fog[1];
+  post.level = gfx.post;
   world.setQuality({ cf: gfx.cf, npc: gfx.npc });
 }
 function setGfx(k){ gfxPick = k; store.set('pp-gfx', k); applyGfx(); showGfx(); }
@@ -1416,6 +1419,8 @@ function frame(dt){
   if (headlight) headlight.intensity = dayNow.night * (onFoot ? 0 : 60);
   scene.environmentIntensity = life.indoor ? 0.5 : 0.04 + 0.36 * dayNow.day;     // the lamp is on inside, day or night
   renderer.toneMappingExposure = life.indoor ? 1.0 : 0.85 + 0.15 * dayNow.day;
+  post.night = dayNow.night; post.indoor = life.indoor; post.sunDir = sky.sunDir;
+  { const lg = world.lanternGlow, a = life.indoor ? 0 : Math.max(0, dayNow.night - 0.15) / 0.85; lg.opacity = a * 0.8; if (lg.userData.mesh) lg.userData.mesh.visible = a > 0.01; }
   if (playing) updateHud();
 }
 // build every shader up front (in the background where the browser allows it), so nothing stutters the first time
@@ -1424,7 +1429,7 @@ renderer.compileAsync?.(scene, camera).catch(() => {});
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
   frame(dt);
-  renderer.render(scene, camera);
+  post.render(scene, camera);
   fpsT += dt; fpsN++;
   if (fpsT > 2){ const fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
     // keep it smooth: lower the render resolution a little when frames drop, raise it again when there is room
@@ -1436,8 +1441,9 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 // test hooks
 window.__game = {
   get me(){ return me; }, get carry(){ return carry; }, get item(){ return item; }, get S(){ return S; }, H, keys, touch, others,
+  post, shot(x, y, z, yaw, pitch){ if (!freeCam) toggleFreeCam(); Object.assign(freeCam, { x, y, z, yaw, pitch }); },
   get autoGas(){ return autoGas; },
-  sim(secs){ for (let i = 0; i < secs * 60; i++) frame(1 / 60); renderer.render(scene, camera); },
+  sim(secs){ for (let i = 0; i < secs * 60; i++) frame(1 / 60); post.render(scene, camera); },
   life, closet, setGfx, get gfx(){ return gfx; }, get frozen(){ return frozen; },
   teleport(x, z, h){ me.x = x; me.z = z; if (h !== undefined) me.h = h; me.v = 0; },
   useItem, toggleRide, get onFoot(){ return onFoot; }, get walker(){ return walker; }, world, renderer, sky, camera, scene,
