@@ -60,24 +60,37 @@ function segGrid(paths, cell = 8){
 // peaks: { x, z, h, r } rough mountains (snow above `snow` metres)
 // river: { path, half } water half-width; roads: [{ path, half }]
 export const WATER_Y = -0.75, BED_Y = -1.5;
-export function makeLand({ hills = [], peaks = [], river = null, roads = [], snow = 17, rim = 0 }){
+export function makeLand({ hills = [], peaks = [], river = null, roads = [], snow = 17, rim = 0, rolls = null }){
   const noise = (x, z) => Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2) * Math.cos(z * 0.17 + Math.sin(x * 0.09) * 2);
   function base(x, z){
     let h = 0;
     for (const p of hills){ const r = Math.hypot(x - p.x, z - p.z); h = Math.max(h, p.h * (1 - smooth(p.top, p.r, r))); }
     for (const p of peaks){ const r = Math.hypot(x - p.x, z - p.z); if (r < p.r){ const k = 1 - r / p.r; h = Math.max(h, p.h * k ** 1.4 + noise(x, z) * 2.2 * k * (p.h / 25)); } }
     if (rim){ const e = Math.max(Math.abs(x), Math.abs(z)); if (e > rim) h = Math.max(h, smooth(rim, rim + 40, e) * (10 + noise(x, z) * 3)); }
+    // rolling ground: long low swells in the valley, real hills and hollows out past the village ring,
+    // with flat places kept for parks and big shops
+    if (rolls){
+      let f = 1; for (const s of rolls.flats) f = Math.min(f, smooth(s.r, s.r + 16, Math.hypot(x - s.x, z - s.z)));
+      if (f > 0){
+        const R = Math.hypot(x, z), k = smooth(rolls.from, rolls.to, R);
+        const n2 = Math.sin(x * 0.043 + Math.sin(z * 0.031) * 1.7) * Math.cos(z * 0.047 + Math.sin(x * 0.029) * 1.6);
+        const n3 = Math.sin(x * 0.017 + 1.3) * Math.cos(z * 0.021 - 0.7);
+        const swell = rolls.inner * (0.5 + 0.5 * n3) * (1 - k), hills = k * rolls.amp * (0.5 + 0.5 * n2) ** 1.3 + k * 0.35 * (noise(x * 2.3, z * 2.3) + 1);
+        h = Math.max(h, f * (swell + hills));
+      }
+    }
     return h;
   }
-  const paths = [...roads.map(r => ({ path: r.path, reach: r.half + 6 })), ...(river ? [{ path: river.path, reach: river.half + 9 }] : [])];
+  const paths = [...roads.map(r => ({ path: r.path, reach: r.half + (r.level ? 10 : 6) })), ...(river ? [{ path: river.path, reach: river.half + 9 }] : [])];
   const near = segGrid(paths);
   const roadH = roads.map(r => r.path.map(([x, z]) => base(x, z)));
   function height(x, z){
     let h = base(x, z);
     roads.forEach((r, ri) => {
       const n = near(x, z, ri); if (n.i < 0) return;
-      const c = lerp(roadH[ri][n.i], roadH[ri][n.i + 1], n.t);
-      h = lerp(c, h, smooth(r.half, r.half + 3, n.d));
+      // a road can be held dead level (a railway cutting): then the banks either side are wider and gentler
+      const lv = r.level ? r.level(x, z) : null, c = lv ?? lerp(roadH[ri][n.i], roadH[ri][n.i + 1], n.t);
+      h = lerp(c, h, smooth(r.half, r.half + (lv !== null ? 7 : 3), n.d));
     });
     if (river){ const n = near(x, z, roads.length); if (n.i >= 0) h = lerp(BED_Y, h, smooth(river.half - 1.2, river.half + 1.6, n.d)); }
     return h;

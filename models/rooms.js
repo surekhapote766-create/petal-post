@@ -13,7 +13,20 @@ export const DEFAULTS = {};
 const mat = (color, extra = {}, kind) => makeMat(color, kind, { roughness: 0.75, ...extra });
 function canvasTex(w, h, draw, repeat){ const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } t.anisotropy = 4; return t; }
 let M;
-function mats(){
+// the Western-style homes swap the tatami for a wooden or tiled floor and get their own wall colour
+const FLOORS = {};
+function floorMat(kind){
+  if (FLOORS[kind]) return FLOORS[kind];
+  const t = canvasTex(256, 256, (g, w, h) => {
+    if (kind === 'tile'){ g.fillStyle = '#d9d6cf'; g.fillRect(0, 0, w, h); for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++){ g.fillStyle = (x + y) % 2 ? '#e8e5de' : '#dedbd3'; g.fillRect(x * 128 + 2, y * 128 + 2, 124, 124); } }
+    else { for (let i = 0; i < 8; i++){ g.fillStyle = ['#a0744c', '#94683f', '#a87c52', '#8c6038'][i % 4]; g.fillRect(0, i * 32, w, 31); g.fillStyle = 'rgba(40,20,10,.25)'; g.fillRect(((i * 97) % 200) + 20, i * 32, 2, 31); }
+      g.strokeStyle = 'rgba(60,35,15,.18)'; for (let i = 0; i < 40; i++){ const y = Math.random() * h; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w / 3, y + 3, w * 2 / 3, y - 3, w, y); g.stroke(); } }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return FLOORS[kind] = new THREE.MeshStandardMaterial({ map: t, roughness: kind === 'tile' ? 0.35 : 0.7 });
+}
+function mats(T){
+  if (M && T?.floor) return { ...M, tatami: floorMat(T.floor), plaster: mat(T.wall || '#efe6d2', {}, 'plaster') };
   if (M) return M;
   const sign = canvasTex(512, 96, (g, w, h) => { g.fillStyle = '#fffaf4'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#e46a8c'; g.beginPath(); for (let k = 0; k < 5; k++){ const a = k / 5 * Math.PI * 2 - Math.PI / 2; g.ellipse(52 + Math.cos(a) * 16, 48 + Math.sin(a) * 16, 13, 9, a, 0, 7); } g.fill();
@@ -84,10 +97,17 @@ export const INTERIOR = [
   { name: 'Starter home', w: 7, d: 6, price: 0 },
   { name: 'Machiya townhouse', w: 9, d: 7, price: 1800 },
   { name: 'Garden house', w: 11, d: 8.5, price: 4200 },
+  // the new houses out on the bigger map: each has its own outside look (kind) and inside size, floor and walls
+  { name: 'Cosy cottage', w: 7.5, d: 6.5, price: 1200, kind: 'cottage', lvl: 1, floor: 'wood', wall: '#f1e2c4', desc: 'A wooden cottage with a flower box and a picket fence. Warm wooden floor, kitchen, futon and wardrobe.' },
+  { name: 'City flat', w: 8, d: 6.5, price: 2200, kind: 'apartment', lvl: 1, floor: 'wood', wall: '#e4e8ea', desc: 'A flat in the apartment block with a balcony and outside stairs. Modern and bright.' },
+  { name: 'Modern house', w: 10, d: 7.5, price: 3000, kind: 'houseModern', lvl: 1, floor: 'tile', wall: '#f3f1ec', desc: 'Two floors of white concrete and glass with a balcony. Clean tiled floor and a big open room.' },
+  { name: 'Brick house', w: 10.5, d: 8, price: 3800, kind: 'houseBrick', lvl: 2, floor: 'wood', wall: '#ead8c4', desc: 'A red brick house with a chimney and a porch. Wooden floors, an alcove and a hot bath.' },
+  { name: 'Family house', w: 12.5, d: 9.5, price: 6500, kind: 'familyHouse', lvl: 2, floor: 'tile', wall: '#eef0e8', desc: 'The biggest home, with a garage on the side for your car, a wide room, an alcove and a bath.' },
 ];
 // returns the room and its interaction spots (local coordinates, door at +Z, facing -Z when you walk in)
 export function createInterior(tier = 0){
-  const m = mats(), T = INTERIOR[Math.max(0, Math.min(2, tier | 0))], w = T.w, d = T.d, hw = w / 2, hd = d / 2, H = 3.2;
+  const T = INTERIOR[Math.max(0, Math.min(INTERIOR.length - 1, tier | 0))]; mats(); const m = mats(T), w = T.w, d = T.d, hw = w / 2, hd = d / 2, H = 3.2;
+  const lvl = T.lvl ?? tier;
   const g = new THREE.Group(); g.name = 'interior-' + tier;
   // tatami floor (the texture repeats one mat set per 2 m), wooden genkan step by the door
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m.tatami); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.01;
@@ -140,12 +160,12 @@ export function createInterior(tier = 0){
   solid(tx, tz, 1.5, 1.0); spots.table = { x: tx, z: tz + 1.1 };
   // a plant, and in bigger homes a tokonoma alcove with a scroll and a bonsai
   cyl(g, 0.22, 0.18, 0.4, m.pot, -hw + 0.5, 0.2, hd - 0.6, 10); for (let k = 0; k < 5; k++){ const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 0), m.green); s.position.set(-hw + 0.5 + Math.sin(k * 2.4) * 0.12, 0.6 + k * 0.12, hd - 0.6 + Math.cos(k * 2.4) * 0.12); g.add(s); }
-  if (tier >= 1){
+  if (lvl >= 1){
     box(g, 2.0, 0.2, 0.8, m.woodDark, -0.6, 0.1, -hd + 0.5); box(g, 0.7, 1.4, 0.02, m.white, -0.6, 1.5, -hd + 0.12); box(g, 0.5, 1.0, 0.02, m.indigo, -0.6, 1.5, -hd + 0.14);
     cyl(g, 0.2, 0.16, 0.14, m.pot, -0.2, 0.27, -hd + 0.5, 10); const tr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0), m.green); tr.scale.set(1.4, 0.6, 1); tr.position.set(-0.2, 0.6, -hd + 0.5); g.add(tr);
     solid(-0.6, -hd + 0.5, 2.0, 0.8);
   }
-  if (tier >= 2){
+  if (lvl >= 2){
     // a small wooden bath tub in the corner
     const ux = hw - 1.0, uz = hd - 1.4;
     box(g, 1.3, 0.6, 1.1, m.woodLight, ux, 0.3, uz); box(g, 1.1, 0.04, 0.9, mat('#7ac0d8', { roughness: 0.1, emissive: '#2a6a80', emissiveIntensity: 0.2 }), ux, 0.56, uz);

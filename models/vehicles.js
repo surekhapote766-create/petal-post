@@ -18,11 +18,20 @@ export const KINDS = {
   trike:     { label: 'Cargo trike',note: 'Steady, parcels stay safe',   seat: [0.83, -0.06], cruise: 11.5, boost: 18, accel: 4.5, turn: 1.45, frag: 0.6,  r: 0.9, cam: 5.6, camY: 2.8 },
   motorbike: { label: 'Motorbike',  note: 'Fastest, parcels rattle',     seat: [0.94, -0.32], cruise: 16,   boost: 26, accel: 6.5, turn: 1.55, frag: 1.3,  r: 0.75, cam: 5.6, camY: 2.6 },
   van:       { label: 'Kei van',    note: 'Quick, enclosed, wide turns', cruise: 14.5, boost: 22, accel: 4.2, turn: 1.2,  frag: 0.5,  r: 1.15, cam: 7.2, camY: 3.3 },
+  // personal cars: bought at Sakura Motors, not in the garage shop (car: handbrake, horn, headlights)
+  hatch:     { label: 'Kei hatchback', note: 'Small, nippy, easy to park', car: true, cruise: 17, boost: 25, accel: 7, turn: 1.55, frag: 0.55, r: 1.05, cam: 7, camY: 3.1 },
+  sedan:     { label: 'Family sedan', note: 'Smooth and quick on the open road', car: true, cruise: 19, boost: 29, accel: 7.2, turn: 1.35, frag: 0.45, r: 1.2, cam: 7.6, camY: 3.2 },
+  pickup:    { label: 'Pickup truck', note: 'Tough, big wheels, rides over hills', car: true, cruise: 18, boost: 26, accel: 6.5, turn: 1.2, frag: 0.4, r: 1.3, cam: 8.2, camY: 3.5, hills: 0.5 },
+  suv:       { label: 'Mountain SUV', note: 'Strong engine, made for the slopes', car: true, cruise: 19, boost: 28, accel: 7, turn: 1.25, frag: 0.35, r: 1.25, cam: 8, camY: 3.5, hills: 0.45 },
+  muscle:    { label: 'Muscle car', note: 'Big V8 · huge acceleration', car: true, cruise: 22, boost: 34, accel: 10, turn: 1.25, frag: 0.6, r: 1.25, cam: 8, camY: 3.1 },
+  coupe:     { label: 'Sport coupe', note: 'The fastest car, grips the corners', car: true, cruise: 23, boost: 35, accel: 9, turn: 1.6, frag: 0.65, r: 1.2, cam: 7.8, camY: 3 },
   truck:     { label: 'Delivery truck', note: 'Needs 2 players · big pay, shared', crew: true, cruise: 13.5, boost: 19, accel: 3.4, turn: 1.0, frag: 0.35, r: 1.45, cam: 9.5, camY: 4.4 },
 };
 // garage prices in coins (the bicycle is free: every rider starts on one)
-export const PRICES = { bicycle: 0, scooter: 250, trike: 500, motorbike: 900, van: 1400, truck: 2200 };
-export const ORDER = ['bicycle', 'scooter', 'trike', 'motorbike', 'van', 'truck'];
+export const PRICES = { bicycle: 0, scooter: 250, trike: 500, motorbike: 900, van: 1400, truck: 2200, hatch: 1600, sedan: 2800, pickup: 3400, suv: 4200, muscle: 5600, coupe: 7200 };
+export const ORDER = ['bicycle', 'scooter', 'trike', 'motorbike', 'van', 'truck', 'hatch', 'sedan', 'pickup', 'suv', 'muscle', 'coupe'];
+export const CARS = ['hatch', 'sedan', 'pickup', 'suv', 'muscle', 'coupe'];
+export const CAR_COLOURS = ['#d8423c', '#2f4a7a', '#e6e1d6', '#3b4a3f', '#f2c94c', '#1f2428', '#7a2f5a', '#4aa8d8', '#c0c4c8'];
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, flatShading: true, ...extra });
 const rbox = (w, h, d, r = 0.04) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) * 0.45));
@@ -194,11 +203,66 @@ export function createTruck(look = DEFAULTS){
 }
 
 const MAKERS = { scooter: createScooter, bicycle: createBicycle, trike: createTrike, motorbike: createMotorbike, van: createVan, truck: createTruck };
+
+// ---------------------------------------------------------------- personal cars (sold at Sakura Motors)
+// Not supercars: everyday cars with strong engines. They share one builder with a shape per model.
+const CAR = {
+  hatch:  { len: 3.6, wid: 1.6, h: 0.62, cabH: 0.62, cabL: 2.0, cabZ: -0.2, nose: 0.55, R: 0.31, color: '#d8423c', rake: 0.5 },
+  sedan:  { len: 4.5, wid: 1.75, h: 0.6, cabH: 0.58, cabL: 2.2, cabZ: -0.15, nose: 0.9, R: 0.33, color: '#2f4a7a', rake: 0.6, trunk: true },
+  pickup: { len: 4.9, wid: 1.85, h: 0.78, cabH: 0.68, cabL: 1.7, cabZ: 0.55, nose: 0.9, R: 0.4, color: '#e6e1d6', rake: 0.35, bed: true, lift: 0.18 },
+  suv:    { len: 4.6, wid: 1.85, h: 0.8, cabH: 0.75, cabL: 2.9, cabZ: -0.35, nose: 0.75, R: 0.4, color: '#3b4a3f', rake: 0.4, lift: 0.15, rack: true },
+  muscle: { len: 4.7, wid: 1.85, h: 0.58, cabH: 0.5, cabL: 1.9, cabZ: -0.4, nose: 1.4, R: 0.36, color: '#f2c94c', rake: 0.75, stripes: true, scoop: true },
+  coupe:  { len: 4.4, wid: 1.82, h: 0.5, cabH: 0.46, cabL: 1.9, cabZ: -0.3, nose: 1.15, R: 0.34, color: '#1f2428', rake: 0.85, wing: true },
+};
+function createCar(kind, look = DEFAULTS){
+  const S = CAR[kind], g = new THREE.Group(); g.name = kind;
+  const { M, add, wheel } = kit(g, look);
+  const paint = mat(look.carPaint || S.color, { roughness: 0.25, metalness: 0.35, flatShading: false });
+  const black = mat('#1d2024', { roughness: 0.7 }), chrome = mat('#d9dde0', { metalness: 0.85, roughness: 0.2, flatShading: false });
+  const glass = mat('#2a3a48', { roughness: 0.05, metalness: 0.5, flatShading: false });
+  const L = S.len, W = S.wid, hl = L / 2, hw = W / 2, R = S.R, lift = S.lift || 0, base = R * 0.75 + lift, top = base + S.h;
+  const wz = hl - S.nose * 0.75;                       // front axle
+  for (const sx of [-1, 1]) for (const z of [wz, -hl + 0.8]){
+    const w = wheel(sx * (hw - 0.17), z, R, 0.12, R * 0.62);
+    w.position.y = R; add(new THREE.CylinderGeometry(R * 0.6, R * 0.6, 0.2, 14), chrome, 0, 0, 0, 0, 0, Math.PI / 2, w);   // alloy rim
+    add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.22, 16), black, 0, 0, 0, 0, 0, Math.PI / 2, w);
+  }
+  // body: rounded lower shell with wheel arches drawn as dark flares
+  add(rbox(W, S.h, L, 0.16), paint, 0, base + S.h / 2, 0);
+  for (const sx of [-1, 1]) for (const z of [wz, -hl + 0.8]) add(rbox(0.06, R * 0.9, R * 2.4, 0.05), black, sx * (hw + 0.005), base + 0.05, z);
+  // cabin: glass house with a painted roof and pillars
+  const cz = S.cabZ, ch = S.cabH, cl = S.cabL;
+  add(rbox(W - 0.14, ch, cl, 0.12), glass, 0, top + ch / 2 - 0.02, cz);
+  add(rbox(W - 0.1, 0.07, cl * 0.82, 0.04), paint, 0, top + ch, cz - cl * 0.03);
+  for (const sx of [-1, 1]) for (const z of [cz + cl / 2 - 0.05, cz - cl / 2 + 0.05, cz]) add(new THREE.BoxGeometry(0.06, ch, 0.08), paint, sx * (hw - 0.09), top + ch / 2, z);
+  // windscreen rake: a sloped glass panel at the front of the cabin
+  add(rbox(W - 0.2, 0.05, ch / Math.cos(S.rake) * 0.95, 0.02), glass, 0, top + ch / 2, cz + cl / 2 + Math.tan(S.rake) * ch * 0.45, -Math.PI / 2 + S.rake);
+  // bonnet line, grille, lights, bumpers, mirrors, number plates
+  add(rbox(W * 0.82, 0.03, S.nose * 0.9, 0.01), mat(look.carPaint || S.color, { roughness: 0.2, metalness: 0.4 }), 0, top + 0.005, hl - S.nose * 0.5);
+  add(rbox(W * 0.55, S.h * 0.38, 0.05, 0.02), black, 0, base + S.h * 0.45, hl + 0.01);
+  for (const sx of [-1, 1]){
+    add(rbox(0.36, 0.12, 0.05, 0.03), M.light, sx * (hw - 0.3), base + S.h * 0.68, hl + 0.005);
+    add(rbox(0.34, 0.12, 0.05, 0.03), M.tail, sx * (hw - 0.28), base + S.h * 0.7, -hl - 0.005);
+    add(rbox(0.06, 0.1, 0.16, 0.02), paint, sx * (hw + 0.06), top + 0.12, cz + cl / 2 - 0.15);
+  }
+  add(rbox(W + 0.04, 0.16, 0.12, 0.05), black, 0, base + 0.06, hl + 0.02); add(rbox(W + 0.04, 0.16, 0.12, 0.05), black, 0, base + 0.06, -hl - 0.02);
+  for (const z of [hl + 0.09, -hl - 0.09]) add(new THREE.BoxGeometry(0.5, 0.12, 0.02), mat('#f4f1e6'), 0, base + 0.24, z);
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.02, 0.04, 1.2), chrome, sx * (hw + 0.005), base + S.h * 0.5, cz);   // door handles line
+  if (S.trunk) add(rbox(W * 0.86, 0.03, 0.9, 0.01), paint, 0, top + 0.01, -hl + 0.55);
+  if (S.bed){ for (const sx of [-1, 1]) add(rbox(0.07, 0.4, L * 0.38, 0.02), paint, sx * (hw - 0.04), top + 0.18, -hl + L * 0.2); add(rbox(W, 0.4, 0.07, 0.02), paint, 0, top + 0.18, -hl + 0.04); add(rbox(W - 0.1, 0.03, L * 0.38, 0.01), black, 0, top - 0.02, -hl + L * 0.2); }
+  if (S.rack) for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.05, 0.06, cl * 0.9), chrome, sx * (hw - 0.25), top + ch + 0.07, cz);
+  if (S.stripes) for (const sx of [-0.18, 0.18]) add(new THREE.BoxGeometry(0.16, 0.01, L * 0.99), black, sx, top + 0.035, 0);
+  if (S.scoop) add(rbox(0.5, 0.12, 0.6, 0.04), black, 0, top + 0.06, hl - S.nose * 0.5);
+  if (S.wing){ add(rbox(W - 0.2, 0.05, 0.3, 0.02), black, 0, top + 0.32, -hl + 0.2); for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.05, 0.3, 0.12), black, sx * (hw - 0.4), top + 0.16, -hl + 0.2); }
+  for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.05, 0.05, 0.15, 8), chrome, sx * 0.35, base + 0.05, -hl - 0.05, Math.PI / 2);   // exhausts
+  return g;
+}
+for (const k of Object.keys(CAR)) MAKERS[k] = look => createCar(k, look);
 export function createVehicle(kind = 'scooter', look = DEFAULTS){ return (MAKERS[kind] || createScooter)(look); }
 
 // viewer: all five side by side
 export function create(look = DEFAULTS){
   const g = new THREE.Group();
-  [['bicycle', -4.2], ['scooter', -2.2], ['trike', 0], ['motorbike', 2.3], ['van', 5], ['truck', 8.6]].forEach(([k, x]) => { const v = createVehicle(k, look); v.position.x = x; v.rotation.y = -0.5; g.add(v); });
+  [['bicycle', -4.2], ['scooter', -2.2], ['trike', 0], ['motorbike', 2.3], ['van', 5], ['truck', 8.6], ['hatch', -6, 7], ['sedan', -2, 7], ['pickup', 2.2, 7], ['suv', 6.4, 7], ['muscle', -2, 13], ['coupe', 2.4, 13]].forEach(([k, x, z = 0]) => { const v = createVehicle(k, look); v.position.set(x, 0, z); v.rotation.y = -0.5; g.add(v); });
   return g;
 }

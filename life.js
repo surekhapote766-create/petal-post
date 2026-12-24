@@ -130,14 +130,25 @@ export function createLife(A){
   const H = A.houses, sp = world.spawn;
   const nearest = (x, z, skip) => { let b = -1, bd = 1e9; H.forEach((h, i) => { if (skip.includes(i)) return; const d = Math.hypot(h.x - x, h.z - z); if (d < bd){ bd = d; b = i; } }); return b; };
   const homeIdx = []; homeIdx[0] = nearest(sp.x + 20, sp.z + 20, []); homeIdx[1] = nearest(45, 25, homeIdx); homeIdx[2] = nearest(-30, -55, homeIdx);
-  const HOMES = homeIdx.map((i, t) => ({ ...H[i], idx: i, tier: t }));
-  const reserved = new Set(homeIdx);
-  const signs = HOMES.map(h => { const s = A.label('🏠'); s.position.set(h.x, world.surfaceY(h.x, h.z) + 6.2, h.z); s.scale.set(3.2, 0.7, 1); A.scene.add(s); return s; });
+  // the newer homes: the house of that style closest to the village centre
+  for (let t = 3; t < INTERIOR.length; t++){ let b = -1, bd = 1e9; H.forEach((h, i) => { if (h.kind !== INTERIOR[t].kind || homeIdx.includes(i)) return; const d = Math.hypot(h.x, h.z); if (d < bd){ bd = d; b = i; } }); homeIdx[t] = b; }
+  const homeTiers = homeIdx.map((i, t) => [i, t]).filter(([i]) => i >= 0);
+  const HOMES = []; for (const [i, t] of homeTiers) HOMES[t] = { ...H[i], idx: i, tier: t };
+  const reserved = new Set(homeTiers.map(([i]) => i));
+  const signs = HOMES.map(h => { if (!h) return null; const s = A.label('🏠'); s.position.set(h.x, world.surfaceY(h.x, h.z) + 6.2, h.z); s.scale.set(3.2, 0.7, 1); A.scene.add(s); return s; });
   const signText = t => L.homes.includes(t) ? (L.tier === t ? '🏠 Your home' : `🏠 Your ${INTERIOR[t].name.toLowerCase()}`) : `For sale · ${INTERIOR[t].name} · ${INTERIOR[t].price} coins`;
   const lastSign = [];
-  const refreshSigns = () => HOMES.forEach((h, t) => { const txt = signText(t); if (lastSign[t] !== txt){ lastSign[t] = txt; A.setLabel(signs[t], txt, L.homes.includes(t) ? 'rgba(200,66,60,.92)' : 'rgba(255,250,242,.92)', L.homes.includes(t) ? '#fff' : '#3b2a22'); } });
+  const refreshSigns = () => HOMES.forEach((h, t) => { if (!h) return; const txt = signText(t); if (lastSign[t] !== txt){ lastSign[t] = txt; A.setLabel(signs[t], txt, L.homes.includes(t) ? 'rgba(200,66,60,.92)' : 'rgba(255,250,242,.92)', L.homes.includes(t) ? '#fff' : '#3b2a22'); } });
   refreshSigns();
-  const MARTS = world.marts;
+  const MARTS = world.marts, BIG = world.big || {};
+  // the big shops out on the new roads: Sakura Motors (cars), Thrift & Antiques (furniture, antiques, old clothes), the Armory (weapons)
+  const SHOPDEF = {
+    dealer: { title: '🚗 Sakura Motors', prompt: 'Look at the cars · Sakura Motors', mark: ['#2f6fb0', 'Sakura Motors · cars'] },
+    thrift: { title: '🪑 Thrift & Antiques', prompt: 'Shop at Thrift & Antiques', mark: ['#8a5a3a', 'Thrift & Antiques'] },
+    armory: { title: '⚔️ Armory', prompt: 'Shop at the Armory', mark: ['#2a2522', 'Armory · weapons'] },
+    items: { title: '📦 Your items', prompt: '' },
+  };
+  for (const [k, sh] of Object.entries(BIG)) if (SHOPDEF[k]) A.marker(sh.x, sh.z, SHOPDEF[k].mark[0], SHOPDEF[k].mark[1], 2.6, 7.5);
   MARTS.forEach(m => A.marker(m.x, m.z, '#3f9a5e', 'Sakura Mart', 1.9, 6));
 
   // ---------------- HUD ----------------
@@ -242,7 +253,8 @@ export function createLife(A){
       return null;
     }
     for (const m of MARTS) if (near(w.x, w.z, m, 2.4)) return { k: 'mart', t: 'Shop at Sakura Mart' };
-    for (const [t, h] of HOMES.entries()) if (near(w.x, w.z, h, 1.9)) return L.homes.includes(t) ? { k: 'home', t: `Go inside · ${INTERIOR[t].name}`, home: t } : { k: 'buyhome', t: `Look at the ${INTERIOR[t].name} · ${INTERIOR[t].price} coins`, home: t };
+    for (const [k, sh] of Object.entries(BIG)) if (sh && near(w.x, w.z, sh, 3)) return { k: 'shop', t: SHOPDEF[k].prompt, shop: k };
+    for (const [t, h] of HOMES.entries()) if (h && near(w.x, w.z, h, 1.9)) return L.homes.includes(t) ? { k: 'home', t: `Go inside · ${INTERIOR[t].name}`, home: t } : { k: 'buyhome', t: `Look at the ${INTERIOR[t].name} · ${INTERIOR[t].price} coins`, home: t };
     return null;
   }
   function interact(){
@@ -258,6 +270,7 @@ export function createLife(A){
       case 'mart': openPanel('mart'); break;
       case 'home': if (L.tier !== s.home){ L.tier = s.home; save(); refreshSigns(); } enterHome(s.home); break;
       case 'buyhome': openPanel('house', s.home); break;
+      case 'shop': openPanel(s.shop); break;
     }
     return true;
   }
@@ -276,7 +289,7 @@ export function createLife(A){
   const take = (box, id, n = 1) => { box[id] -= n; if (box[id] <= 0) delete box[id]; };
   const have = id => count(L.bag, id) + (indoor ? count(L.fridge, id) : 0);
   const effect = g => [g.f && `+${g.f} food`, g.w && `+${g.w} water`, g.hp && `+${g.hp} health`].filter(Boolean).join(' · ');
-  function openPanel(p, a = null){ pan = p; arg = a; tab = p === 'mart' ? (tab && ['food', 'ing', 'men', 'women'].includes(tab) ? tab : 'food') : ''; A.freeze(true); render(); panel.style.display = 'flex'; }
+  function openPanel(p, a = null){ pan = p; arg = a; tab = SHOPDEF[p] ? '' : p === 'mart' ? (tab && ['food', 'ing', 'men', 'women'].includes(tab) ? tab : 'food') : ''; A.freeze(true); render(); panel.style.display = 'flex'; }
   function closePanel(){ if (!pan) return; pan = ''; panel.style.display = 'none'; A.freeze(false); }
   const itemBtn = (act, id, g, right, sub, dis) => `<button class="it" data-a="${act}" data-id="${id}"${dis ? ' disabled' : ''}><span class="ic">${g.icon}</span><span><b>${esc(g.name)}</b><small>${esc(sub)}</small></span><span class="pr">${right}</span></button>`;
   function render(){
@@ -311,9 +324,15 @@ export function createLife(A){
       note = tab === 'men' || tab === 'women' ? 'Clothes go to the matching wardrobe. Change into them at your home wardrobe or from ☰ Rider & garage.' : 'Ingredients are for cooking at home. Food and drinks go in your bag.';
     } else if (pan === 'house'){
       const t = arg, I = INTERIOR[t]; title = `🏠 ${I.name}`;
-      body = `<p>${t === 1 ? 'A wooden townhouse with a bigger room, a tokonoma alcove with a scroll and a bonsai, a kitchen, a fridge, a futon and a wardrobe.' : 'The biggest home: a wide tatami room, an alcove, a full kitchen, a futon, a wardrobe and a wooden bath tub that restores health.'}</p>
+      body = `<p>${I.desc ? I.desc : t === 1 ? 'A wooden townhouse with a bigger room, a tokonoma alcove with a scroll and a bonsai, a kitchen, a fridge, a futon and a wardrobe.' : 'The biggest home: a wide tatami room, an alcove, a full kitchen, a futon, a wardrobe and a wooden bath tub that restores health.'}</p>
         <p class="sub">Price: <b>${I.price} coins</b> · you have ${wallet.coins}. Your bag, fridge and clothes move with you.</p>
         <button class="btn" id="lp-buyhome"${wallet.coins < I.price ? ' disabled' : ''}>${wallet.coins < I.price ? `${I.price - wallet.coins} more coins needed` : `Buy for ${I.price} coins`}</button>`;
+    } else if (SHOPDEF[pan]){
+      const S = A.shops[pan]; title = SHOPDEF[pan].title;
+      tabs = S.tabs.length > 1 ? S.tabs.map(([k, l]) => `<button data-t="${k}" class="${(tab || S.tabs[0][0]) === k ? 'on' : ''}">${l}</button>`).join('') : '';
+      const tb = tab && S.tabs.some(([k]) => k === tab) ? tab : S.tabs[0][0];
+      body = '<div class="list">' + S.items(tb).map(it => `<button class="it${it.own ? ' ok' : ''}" data-a="shopbuy" data-id="${it.id}"${it.dis ? ' disabled' : ''}><span class="ic">${it.icon}</span><span><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></span><span class="pr">${it.right}</span></button>`).join('') + '</div>';
+      note = S.note(tb);
     } else if (pan === 'journal'){
       title = '📜 Missions';
       const cur = openMs()[0];
@@ -334,6 +353,7 @@ export function createLife(A){
     else if (a === 'buy'){ const g = GOODS[id]; if (g && wallet.coins >= g.price){ wallet.coins -= g.price; saveWallet(); addTo(L.bag, id); save(); feed(`Bought ${g.icon} ${g.name}`); event('buy'); } }
     else if (a === 'cloth'){ const c = CLOTHES[id]; if (c && !A.closet.owns(id) && wallet.coins >= c.price){ wallet.coins -= c.price; saveWallet(); A.closet.add(id); feed(`Bought ${c.name} · it is in your ${c.g === 'm' ? 'male' : 'female'} wardrobe`); event('buyClothes'); } }
     else if (a === 'cook'){ cook(RECIPES[id | 0]); return; }
+    else if (a === 'shopbuy'){ const S = A.shops[pan]; if (S && S.buy(id)){ event('buyShop'); } }
     render();
   }
   function cook(r){

@@ -57,8 +57,10 @@ const MODELS = {
   shrine: () => import('./models/shrine.js'),
   avatars: () => import('./models/avatars.js'),
   rooms: () => import('./models/rooms.js'),
+  houses: () => import('./models/houses.js'),
+  props: () => import('./models/props.js'),
 };
-const LABELS = { scooter: 'Scooter', packages: 'Packages', village: 'Village', npcs: 'NPCs', nature: 'Land & seasons', vehicles: 'Vehicles', food: 'Food shops', shrine: 'Pagoda grounds', avatars: 'Avatars', rooms: 'Store & home' };
+const LABELS = { scooter: 'Scooter', packages: 'Packages', village: 'Village', npcs: 'NPCs', nature: 'Land & seasons', vehicles: 'Vehicles', food: 'Food shops', shrine: 'Pagoda grounds', avatars: 'Avatars', rooms: 'Store & home', houses: 'Houses & parks', props: 'Furniture & weapons' };
 const pick = location.hash.slice(1) || new URLSearchParams(location.search).get('model');
 const name = MODELS[pick] ? pick : 'scooter';
 for (const k in MODELS){

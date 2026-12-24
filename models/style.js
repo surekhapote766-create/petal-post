@@ -15,6 +15,8 @@ const PAINT = {
     for (let i = 0; i < 26; i++){ g.fillStyle = `rgba(0,0,0,${0.015 + r() * 0.02})`; g.beginPath(); g.arc(r() * 256, r() * 256, 10 + r() * 40, 0, 7); g.fill(); }
     for (let i = 0; i < 2200; i++){ g.fillStyle = grey(200 + r() * 50); g.globalAlpha = 0.35; g.fillRect(r() * 256, r() * 256, 1.5, 1.5); }
     g.globalAlpha = 1;
+    for (let i = 0; i < 4; i++){ g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1; g.beginPath(); let x = r() * 256, y = r() * 256; g.moveTo(x, y); for (let k = 0; k < 6; k++){ x += (r() - 0.5) * 22; y += r() * 14; g.lineTo(x, y); } g.stroke(); }   // hairline cracks
+    for (let i = 0; i < 5; i++){ const x = r() * 256, gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(90,80,60,0.08)'); gr.addColorStop(1, 'rgba(90,80,60,0)'); g.fillStyle = gr; g.fillRect(x, 0, 6 + r() * 10, 120 + r() * 120); }   // rain streaks
   },
   wood(g, r){
     for (let p = 0; p < 8; p++){
@@ -67,13 +69,47 @@ const PAINT = {
     g.globalAlpha = 1;
     for (let i = 0; i < 900; i++){ g.fillStyle = `rgba(0,0,0,${r() * 0.05})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
   },
+  concrete(g, r){
+    g.fillStyle = grey(222); g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 30; i++){ g.fillStyle = `rgba(0,0,0,${0.02 + r() * 0.03})`; g.beginPath(); g.arc(r() * 256, r() * 256, 8 + r() * 30, 0, 7); g.fill(); }
+    for (let i = 0; i < 3000; i++){ g.fillStyle = grey(150 + r() * 100); g.globalAlpha = 0.25; g.fillRect(r() * 256, r() * 256, 1.5, 1.5); }
+    g.globalAlpha = 1; g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 126, 256, 2); g.fillRect(126, 0, 2, 256);   // panel joints
+    for (const [x, y] of [[20, 20], [236, 20], [20, 236], [236, 236], [148, 20], [20, 148], [148, 148], [236, 148], [148, 236]]){ g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+  },
+  gravel(g, r){
+    g.fillStyle = grey(150); g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++){ const v = 120 + r() * 120; g.fillStyle = grey(v); g.beginPath(); g.ellipse(r() * 256, r() * 256, 1.5 + r() * 3, 1 + r() * 2.5, r() * 3, 0, 7); g.fill(); }
+    for (let i = 0; i < 900; i++){ g.fillStyle = `rgba(0,0,0,${r() * 0.25})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
+  },
+  brick(g, r){
+    g.fillStyle = grey(175); g.fillRect(0, 0, 256, 256);                                   // mortar
+    for (let row = 0; row < 16; row++){ const y = row * 16, off = row % 2 ? -16 : 0;
+      for (let x = off; x < 256; x += 32){ g.fillStyle = grey(205 + r() * 45); g.fillRect(x + 1.5, y + 1.5, 29, 13);
+        g.fillStyle = `rgba(0,0,0,${r() * 0.12})`; g.fillRect(x + 1.5, y + 10, 29, 4.5); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + 1.5, y + 1.5, 29, 2); } }
+    for (let i = 0; i < 1500; i++){ g.fillStyle = `rgba(0,0,0,${r() * 0.1})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
+  },
+  siding(g, r){
+    for (let row = 0; row < 12; row++){ const y = row * 21.33, gr = g.createLinearGradient(0, y, 0, y + 21.33);
+      gr.addColorStop(0, grey(250)); gr.addColorStop(0.85, grey(220)); gr.addColorStop(1, grey(150)); g.fillStyle = gr; g.fillRect(0, y, 256, 21.33); }
+    for (let i = 0; i < 1200; i++){ g.fillStyle = `rgba(0,0,0,${r() * 0.05})`; g.fillRect(r() * 256, r() * 256, 3, 1); }
+  },
+  shingle(g, r){
+    g.fillStyle = grey(120); g.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 10; row++){ const y = row * 25.6, off = row % 2 ? 16 : 0;
+      for (let x = -32 + off; x < 256; x += 32){ g.fillStyle = grey(180 + r() * 60); g.beginPath(); g.roundRect(x + 1, y, 30, 24, [0, 0, 8, 8]); g.fill();
+        g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 1, y + 20, 30, 4); } }
+  },
+  metal(g, r){
+    for (let x = 0; x < 256; x += 16){ const gr = g.createLinearGradient(x, 0, x + 16, 0); gr.addColorStop(0, grey(170)); gr.addColorStop(0.5, grey(250)); gr.addColorStop(1, grey(170)); g.fillStyle = gr; g.fillRect(x, 0, 16, 256); }
+    for (let i = 0; i < 40; i++){ g.fillStyle = `rgba(110,60,30,${r() * 0.12})`; g.fillRect(r() * 256, r() * 256, 2 + r() * 5, 10 + r() * 40); }   // a few rust streaks
+  },
   bark(g, r){
     g.fillStyle = grey(200); g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 260; i++){ const x = r() * 256; g.strokeStyle = grey(110 + r() * 80); g.lineWidth = 2 + r() * 3; g.beginPath(); g.moveTo(x, r() * 256); g.lineTo(x + (r() - 0.5) * 6, r() * 256); g.stroke(); }
   },
 };
 // metres covered by one texture tile
-const SCALE = { plaster: 2.5, wood: 1.6, roof: 2, thatch: 2, stone: 1.6, paper: 1.7, fabric: 0.6, bark: 1.2 };
+const SCALE = { plaster: 2.5, wood: 1.6, roof: 2, thatch: 2, stone: 1.6, paper: 1.7, fabric: 0.6, bark: 1.2, concrete: 3, gravel: 1.5, brick: 1.4, siding: 2.4, shingle: 2, metal: 1.6 };
 const texCache = {};
 export function texture(kind){
   if (texCache[kind]) return texCache[kind];

@@ -109,24 +109,45 @@ export function createKeiTruck(){
   return g;
 }
 
-// Local one-car train
+// Local two-car electric train: sloped cab ends, dark window band, sliding doors, roof units, pantograph, bogies
+const TR = {
+  body: mat('#eef0ee', { roughness: 0.3, metalness: 0.25 }), band: mat('#1d2a33', { roughness: 0.15, metalness: 0.4 }), stripe: mat('#e67a2e', { roughness: 0.35 }), stripe2: mat('#2f7a5a', { roughness: 0.35 }),
+  roof: mat('#9aa0a4', { roughness: 0.5, metalness: 0.3 }), under: mat('#2c2e30', { roughness: 0.8 }), door: mat('#d9dcdc', { roughness: 0.3, metalness: 0.3 }),
+  head: mat('#fffbe8', { emissive: '#fff2c0', emissiveIntensity: 1.4 }), tail: mat('#ff4030', { emissive: '#ff2010', emissiveIntensity: 1.0 }), sign: mat('#ffb040', { emissive: '#ff9a20', emissiveIntensity: 1.2 }),
+  steel: mat('#55585c', { roughness: 0.5, metalness: 0.6 }), spring: mat('#8a7a3a', { roughness: 0.6, metalness: 0.4 }),
+};
+function trainCar(cab){
+  const g = new THREE.Group(), L = 12.4, H = 2.9, W = 2.8;
+  box(g, W, H, L - 1.2, TR.body, 0, 0.9 + H / 2, -0.6);
+  box(g, W + 0.02, 0.85, L - 1.4, TR.band, 0, 2.6, -0.6);                                       // window band
+  box(g, W + 0.03, 0.16, L - 1.25, TR.stripe, 0, 1.55, -0.6); box(g, W + 0.03, 0.06, L - 1.25, TR.stripe2, 0, 1.4, -0.6);
+  for (const s of [-1, 1]) for (const z of [-4.4, -0.6, 3.2]){ box(g, 0.04, 2.1, 1.3, TR.door, s * (W / 2 + 0.01), 1.95, z); box(g, 0.05, 0.75, 0.5, TR.band, s * (W / 2 + 0.02), 2.45, z - 0.32); box(g, 0.05, 0.75, 0.5, TR.band, s * (W / 2 + 0.02), 2.45, z + 0.32); }
+  box(g, W - 0.25, 0.3, L - 1.6, TR.roof, 0, 0.9 + H + 0.12, -0.6);
+  for (const z of [-3.6, 1.8]) box(g, 1.5, 0.35, 1.9, TR.roof, 0, 0.9 + H + 0.42, z);               // air-conditioning units
+  box(g, W - 0.4, 0.55, L - 2.4, TR.under, 0, 0.62, -0.6);                                      // skirt and underfloor boxes
+  // bogies: frame, two axles, springs
+  for (const z of [-4.6, 3.4]){ box(g, 2.0, 0.28, 2.5, TR.steel, 0, 0.62, z);
+    for (const zz of [-0.85, 0.85]){ for (const sx of [-1, 1]){ cyl(g, 0.42, 0.42, 0.14, TR.steel, sx * 0.78, 0.42, z + zz, 14, 0, Math.PI / 2); cyl(g, 0.12, 0.12, 0.16, TR.under, sx * 0.8, 0.42, z + zz, 8, 0, Math.PI / 2); } }
+    for (const sx of [-1, 1]) cyl(g, 0.12, 0.12, 0.3, TR.spring, sx * 0.85, 0.86, z, 8); }
+  const front = L / 2 - 0.6;
+  if (cab){
+    // the cab: a sloped windscreen, headlights, a lit destination sign, a coupler
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(W, H, 1.2), TR.body); nose.position.set(0, 0.9 + H / 2, front + 0.6); g.add(nose);
+    box(g, W - 0.15, 1.2, 0.08, TR.band, 0, 2.6, front + 1.05, -0.32);                            // raked windscreen
+    box(g, 1.3, 0.24, 0.06, TR.sign, 0, 3.45, front + 1.2);
+    box(g, W + 0.02, 0.16, 1.2, TR.stripe, 0, 1.55, front + 0.6); box(g, W, 0.18, 0.06, TR.stripe, 0, 1.55, front + 1.21);
+    for (const x of [-0.95, 0.95]){ box(g, 0.38, 0.2, 0.06, TR.head, x, 1.95, front + 1.22); box(g, 0.16, 0.12, 0.06, TR.tail, x * 0.7, 1.95, front + 1.22); }
+    box(g, 0.5, 0.25, 0.5, TR.steel, 0, 0.7, front + 1.3);
+    // pantograph on the cab car's roof
+    box(g, 1.6, 0.05, 0.08, TR.steel, 0, 4.9, 2.2); box(g, 0.05, 0.95, 0.05, TR.steel, 0.35, 4.45, 2.3, 0.55); box(g, 0.05, 0.95, 0.05, TR.steel, -0.35, 4.45, 2.1, -0.55);
+    box(g, 1.0, 0.1, 0.7, TR.steel, 0, 4.0, 2.2);
+  } else { box(g, W, H, 1.2, TR.body, 0, 0.9 + H / 2, front + 0.6); box(g, 1.2, 2.2, 0.4, TR.under, 0, 2.0, front + 1.3); }   // gangway end
+  return g;
+}
 export function createTrain(){
   const g = new THREE.Group(); g.name = 'train';
-  const L = 12;
-  box(g, 2.6, 2.4, L, M.train, 0, 1.75, 0);
-  box(g, 2.62, 0.35, L + 0.02, M.stripe, 0, 1.1, 0);
-  box(g, 2.62, 0.12, L + 0.02, M.stripe, 0, 2.55, 0);
-  box(g, 2.3, 0.25, L - 0.4, M.roof, 0, 3.05, 0);
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) box(g, 0.04, 0.75, 1.2, M.glass, s * 1.31, 2.05, -4.6 + i * 1.84);
-  for (const z of [L / 2, -L / 2]){
-    const s = Math.sign(z);
-    box(g, 2.0, 0.85, 0.05, M.glass, 0, 2.1, z + s * 0.01);
-    for (const x of [-0.8, 0.8]) box(g, 0.25, 0.18, 0.05, M.light, x, 1.15, z + s * 0.02);
-  }
-  for (const z of [-4, 4]){ box(g, 2.1, 0.45, 2.2, M.dark, 0, 0.42, z); for (const zz of [-0.7, 0.7]) for (const s of [-1, 1]) cyl(g, 0.3, 0.3, 0.12, M.hub, s * 0.95, 0.32, z + zz, 10, 0, Math.PI / 2); }
-  box(g, 1.2, 0.04, 0.04, M.dark, 0, 3.75, 2, 0, 0, 0);                   // pantograph: contact bar
-  box(g, 0.04, 0.6, 0.04, M.dark, 0, 3.45, 2.15, 0.5);                     // and its folding arms
-  box(g, 0.04, 0.6, 0.04, M.dark, 0, 3.45, 1.85, -0.5);
+  const a = trainCar(true); a.position.z = 6.6; g.add(a);
+  const b = trainCar(true); b.rotation.y = Math.PI; b.position.z = -6.6; g.add(b);
   return g;
 }
 

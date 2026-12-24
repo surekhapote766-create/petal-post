@@ -9,15 +9,21 @@ import { CREATORS as V, animate as animateVillage } from './models/village.js';
 import { CREATORS as FOOD, animate as animateFood } from './models/foodshops.js';
 import { CREATORS as SHRINE } from './models/shrine.js';
 import { CREATORS as ROOMS } from './models/rooms.js';
-Object.assign(V, FOOD); Object.assign(V, SHRINE); Object.assign(V, ROOMS);   // new torii, stone lanterns and pagoda replace the old ones everywhere
+import { CREATORS as HOUSES, resetVariety } from './models/houses.js';
+import { createVehicle } from './models/vehicles.js';
+Object.assign(V, FOOD); Object.assign(V, SHRINE); Object.assign(V, ROOMS); Object.assign(V, HOUSES);   // new torii, stone lanterns and pagoda replace the old ones everywhere
 import { CREATORS as P, animate as animateNpc } from './models/npcs.js';
+import { makeMat, projectUV } from './models/style.js';
 import { makeLand, landMesh, roadMesh, asphaltTexture, riverMesh, riverRocks, samplePath, WATER_Y, BED_Y, createGameTree, setTreeSeason, TREE_MATS } from './models/nature.js';
 
-export const LIMIT = 150;
+export const LIMIT = 240;
 // footprints (half width, half depth, centre z offset) in each model's own space, facing +Z
 const FOOT = {
   house: [2.6, 2.1, 0], shop: [2.6, 2.1, 0], sushiShop: [2.6, 2.1, 0], takoyakiStand: [2.6, 2.1, 0], wagashiShop: [2.6, 2.1, 0], izakaya: [2.6, 2.1, 0], postOffice: [3.6, 2.6, 0], shrine: [3.0, 2.7, 0.3], pagoda: [5.0, 5.0, 0], pavilion: [2.5, 2.5, 0], entrance: [0.6, 0.6, 0], rock: [0.9, 0.7, 0], bush: [0.5, 0.5, 0], steppingStone: [0.4, 0.4, 0],
   konbini: [3.2, 2.5, 0],
+  houseModern: [3.3, 2.9, 0.3], houseBrick: [3.2, 2.6, 0.5], cottage: [2.7, 2.5, 0.8], apartment: [4.8, 3.0, 0.4], familyHouse: [4.4, 2.9, 0.5],
+  carDealer: [8.3, 5.3, 1.5], thriftStore: [7.2, 5.2, 0.3], weaponShop: [3.7, 3.2, 0], streetlight: [0.25, 0.25, 0],
+  fountain: [2.5, 2.5, 0], swingSet: [2.0, 0.9, 0], slide: [0.6, 1.7, 0], sandbox: [1.2, 1.2, 0], picnicTable: [1.0, 0.85, 0], flowerBed: [1.0, 0.5, 0], soccerGoal: [1.9, 0.6, -0.5], basketHoop: [0.8, 0.8, 0],
   yatai: [1.3, 0.75, 0], well: [0.85, 0.85, 0], station: [4.8, 1.55, 0], farmhouse: [3.1, 2.5, 0.3], bathhouse: [3.6, 2.6, 0],
   bench: [1.0, 0.35, 0], stoneLantern: [0.45, 0.45, 0], sakura: [0.4, 0.4, 0], vendingMachine: [0.55, 0.45, 0],
 };
@@ -71,6 +77,7 @@ const TURN = 5.55;                                           // where the mounta
 const FC_D = PLAZA_R + 5.5, FCR = 6;                         // the paved forecourt outside the gate, on a level ledge
 const LEDGE = { x: HILL.x + Math.cos(TURN) * FC_D, z: HILL.z + Math.sin(TURN) * FC_D, h: HILL.h, top: FCR + 1.5, r: FCR + 20 };
 const RAIL_Z = -95;
+const RIM = 250;                 // where the valley floor starts rising into the hills
 function nearestPt(path, x, z){ let b = 0, bd = 1e9; path.forEach(([px, pz], i) => { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd){ bd = d; b = i; } }); return path[b]; }
 function buildRoads(){
   const R = [118, 112, 122, 115, 140, 140, 116, 110, 121, 113, 119, 111];
@@ -89,7 +96,15 @@ function buildRoads(){
     spiral.push([HILL.x + Math.cos(th) * rad, HILL.z + Math.sin(th) * rad]);
   }
   const hill = samplePath(snapEnds([[4, HILL.z], ...spiral], main, null), 1);   // it ends in a paved forecourt outside the gate
+  // the outer ring: a bigger loop through the rolling hills, joined to the village ring by four roads
+  const RO = [196, 190, 200, 193, 205, 198, 189, 203, 195, 199, 191, 204];
+  const outer = samplePath(RO.map((r, i) => [Math.cos(i * Math.PI / 6 + 0.26) * r, Math.sin(i * Math.PI / 6 + 0.26) * r]), 1, true);
+  const spoke = (a, b) => samplePath(snapEnds([a, [(a[0] * 2 + b[0]) / 3 + 6, (a[1] * 2 + b[1]) / 3 - 5], [(a[0] + b[0] * 2) / 3 - 5, (a[1] + b[1] * 2) / 3 + 6], b], ring, outer), 1);
+  const spokes = [spoke([118, 0], [198, 8]), spoke([-116, 0], [-196, -8]), spoke([0, 115], [10, 197]), spoke([0, -113], [-10, -196])];
+  OUTER.path = outer;
   return [
+    { name: 'outer', path: outer, half: 3.2, style: 'asphalt', loop: true },
+    ...spokes.map((p, i) => ({ name: 'spoke' + i, path: p, half: 3.0, style: 'asphalt' })),
     { name: 'ring', path: ring, half: 3.2, style: 'asphalt', loop: true },
     { name: 'main', path: main, half: 3.2, style: 'asphalt' },
     { name: 'lane', path: lane, half: 2.4, style: 'gravel' },
@@ -98,7 +113,16 @@ function buildRoads(){
     { name: 'hill', path: hill, half: 3.0, style: 'asphalt' },
   ];
 }
-const PEAKS = (() => { const r = rng(21), out = []; for (let a = 0; a < Math.PI * 2; a += 0.33){ const d = 215 + r() * 70; out.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, h: 38 + r() * 42, r: 70 + r() * 30 }); } return out; })();
+const OUTER = { path: null };
+const PLINTH = new Set(['houseModern', 'houseBrick', 'cottage', 'apartment', 'familyHouse', 'carDealer', 'thriftStore', 'weaponShop']);
+// flat ground kept clear of the rolling hills for the bigger places (parks, the sports ground, the big shops)
+const SITE = {
+  park: [118, 118, 20], sports: [-150, 92, 24], playground: [140, 42, 16], garden: [-112, -130, 16],
+  dealer: [52, 182, 22], thrift: [-176, 46, 20], armory: [66, -182, 14],
+};
+const FLATS = Object.values(SITE).map(([x, z, r]) => ({ x, z, r }));
+const TUNNEL_HILLS = [{ x: 150, z: -95, h: 15, top: 6, r: 36 }, { x: -150, z: -95, h: 15, top: 6, r: 36 }];   // the railway goes into these
+const PEAKS = (() => { const r = rng(21), out = []; for (let a = 0; a < Math.PI * 2; a += 0.33){ const d = 300 + r() * 55; out.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, h: 45 + r() * 50, r: 85 + r() * 35 }); } return out; })();
 
 // position on a sampled path at arc length s (paths are sampled every ~1 m), offset sideways
 function along(path, s, off = 0, loop = false){
@@ -110,13 +134,19 @@ function along(path, s, off = 0, loop = false){
 }
 
 export function buildWorld(scene, { low }){
+  resetVariety(4242);
   const roads = buildRoads();
   const rail = { path: samplePath([[-320, RAIL_Z], [320, RAIL_Z]], 2), half: 2.2 };
-  const land = makeLand({ hills: [HILL, LEDGE], peaks: PEAKS, river: { path: RIVER, half: RIVER_HALF }, roads: [...roads, rail], snow: 42, rim: 158 });
+  const landOpts = { hills: [HILL, LEDGE, ...TUNNEL_HILLS], peaks: PEAKS, river: { path: RIVER, half: RIVER_HALF }, snow: 42, rim: RIM,
+    rolls: { from: 128, to: 168, amp: 10, inner: 1.1, flats: FLATS } };
+  // where the valley floor along the railway meets the mountains: the tunnels go in there
+  const RAIL_END = (() => { const l0 = makeLand({ ...landOpts, roads: [...roads, rail] }), h0 = l0.height(0, RAIL_Z); let x = 60; while (x < 300 && l0.height(x, RAIL_Z) - h0 < 1.2 && l0.height(-x, RAIL_Z) - h0 < 1.2) x += 1; return x - 1; })();
+  { const l0 = makeLand({ ...landOpts, roads }), y0 = l0.base(0, RAIL_Z); rail.level = x => Math.abs(x) < RAIL_END + 3 ? y0 : null; }   // a level cutting right up to the portals
+  const land = makeLand({ ...landOpts, roads: [...roads, rail] });
 
   // the exact height of the ground mesh as drawn (it is a grid of triangles, coarser than land.height on steep slopes),
   // so buildings, NPCs and players stand on the ground you see instead of floating or sinking on slopes
-  const GS = 340, GN = 176, GC = GS / GN, TILES = 4;
+  const GS = 520, GN = 228, GC = GS / GN, TILES = 6;
   function meshH(x, z){
     const fx = (x + GS / 2) / GC, fz = (z + GS / 2) / GC;
     if (fx < 0 || fz < 0 || fx >= GN || fz >= GN) return land.height(x, z);
@@ -138,13 +168,13 @@ export function buildWorld(scene, { low }){
   const tiles = [];
   for (let i = 0; i < TILES; i++) for (let j = 0; j < TILES; j++){ const sz = GS / TILES; tiles.push(landMesh(land, { size: sz, cx: -GS / 2 + (i + 0.5) * sz, cz: -GS / 2 + (j + 0.5) * sz, seg: GN / TILES, smoothNormals: GC })); }
   const inner = { userData: { setSeason: s => tiles.forEach(t => t.userData.setSeason(s)) } };
-  const outer = landMesh(land, { size: 900, seg: low ? 60 : 90 });
-  { const p = outer.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 165 && Math.abs(p.getZ(i)) < 165) p.setY(i, -6);
+  const outer = landMesh(land, { size: 1400, seg: low ? 70 : 100 });
+  { const p = outer.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < GS / 2 - 4 && Math.abs(p.getZ(i)) < GS / 2 - 4) p.setY(i, -6);
     outer.geometry.computeVertexNormals(); outer.userData.setSeason('spring'); }
   outer.receiveShadow = false;
   scene.add(...tiles, outer);
   const water = riverMesh(RIVER, RIVER_HALF); scene.add(water);
-  const rocks = riverRocks(land, RIVER.filter(([x]) => Math.abs(x) < 170), RIVER_HALF, low ? 30 : 60, 9); scene.add(rocks);
+  const rocks = riverRocks(land, RIVER.filter(([x]) => Math.abs(x) < LIMIT + 10), RIVER_HALF, low ? 30 : 60, 9); scene.add(rocks);
   rocks.traverse(o => { if (o.isMesh) o.castShadow = true; });
 
   // bridges wherever a road crosses the river (approved arched bridge, stretched to fit the road)
@@ -190,29 +220,59 @@ export function buildWorld(scene, { low }){
   }
 
   // railway on its flattened strip, running into tunnels where the valley meets the mountains
-  const tunnelCols = [];
-  const RAIL_END = (() => { const h0 = land.height(0, RAIL_Z); let x = 60; while (x < 200 && land.height(x, RAIL_Z) - h0 < 1.2 && land.height(-x, RAIL_Z) - h0 < 1.2) x += 1; return x - 1; })();
+  const tunnelCols = [], tunnelLamps = [];
   {
-    const railMat = new THREE.MeshStandardMaterial({ color: '#7a7470', metalness: 0.6, roughness: 0.4 });
-    const sleeper = new THREE.MeshStandardMaterial({ color: '#6a4a36', roughness: 0.9 });
-    const geosR = [], geosS = [];
-    for (const dz of [-0.75, 0.75]){ const g = new THREE.BoxGeometry(RAIL_END * 2 + 4, 0.12, 0.1); g.translate(0, land.height(0, RAIL_Z) + 0.12, RAIL_Z + dz); geosR.push(g); }
-    for (let x = -RAIL_END - 2; x <= RAIL_END + 2; x += 1.2){ const g = new THREE.BoxGeometry(0.25, 0.08, 2.2); g.translate(x, land.height(x, RAIL_Z) + 0.04, RAIL_Z); geosS.push(g); }
-    const ballast = new THREE.Mesh(new THREE.PlaneGeometry(RAIL_END * 2 + 4, 3.2), new THREE.MeshStandardMaterial({ color: '#9a948a', roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
-    ballast.rotation.x = -Math.PI / 2; ballast.position.set(0, land.height(0, RAIL_Z) + 0.02, RAIL_Z); ballast.receiveShadow = true;
-    const rm = new THREE.Mesh(mergeGeometries(geosR), railMat), sm = new THREE.Mesh(mergeGeometries(geosS), sleeper);
-    rm.receiveShadow = sm.receiveShadow = true;
-    scene.add(ballast, rm, sm);
-    // stone tunnel portals at both ends, set into the hillside
-    const portalStone = new THREE.MeshStandardMaterial({ color: '#8f897f', roughness: 0.95, flatShading: true }), dark = new THREE.MeshBasicMaterial({ color: '#151210' });
-    for (const sx of [-1, 1]){
-      const x = sx * (RAIL_END + 2), y = land.height(0, RAIL_Z), g = new THREE.Group(); g.position.set(x, y, RAIL_Z); g.rotation.y = sx * Math.PI / 2; scene.add(g);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 1.6), portalStone); wall.position.set(0, 3.5, 0.4); g.add(wall);
-      const hole = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 4.2), dark); hole.position.set(0, 2.1, -0.42); hole.rotation.y = Math.PI; g.add(hole);
-      const arch = new THREE.Mesh(new THREE.CircleGeometry(1.7, 16, 0, Math.PI), dark); arch.position.set(0, 4.2, -0.42); arch.rotation.y = Math.PI; g.add(arch);
-      const tube = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.2, 6), dark); tube.position.set(0, 2.1, 3.6); g.add(tube);
-      wall.castShadow = true; tunnelCols.push({ x, z: RAIL_Z, hw: 4.5, hd: 0.8, c: 0, s: 1, br: 4.6, kind: 'tunnel' });
+    // the track: steel rails with a head and a web, concrete sleepers on a raised bed of gravel
+    const y0 = land.height(0, RAIL_Z), LEN = RAIL_END * 2 + 14;
+    const railMat = new THREE.MeshStandardMaterial({ color: '#8a8682', metalness: 0.75, roughness: 0.35 });
+    const rust = new THREE.MeshStandardMaterial({ color: '#6a5446', roughness: 0.85 });
+    const sleeper = makeMat('#b9b4ab', 'concrete', { roughness: 0.95 });
+    const bedMat = makeMat('#8f8a82', 'gravel', { roughness: 1 });
+    const geosR = [], geosW = [], geosS = [], geosB = [];
+    for (const dz of [-0.72, 0.72]){
+      const head = new THREE.BoxGeometry(LEN, 0.07, 0.09); head.translate(0, y0 + 0.36, RAIL_Z + dz); geosR.push(head);
+      const web = new THREE.BoxGeometry(LEN, 0.1, 0.035); web.translate(0, y0 + 0.28, RAIL_Z + dz); geosW.push(web);
+      const foot = new THREE.BoxGeometry(LEN, 0.03, 0.15); foot.translate(0, y0 + 0.22, RAIL_Z + dz); geosW.push(foot);
     }
+    for (let x = -LEN / 2; x <= LEN / 2; x += 0.85){ const g = new THREE.BoxGeometry(0.28, 0.12, 2.3); g.translate(x, y0 + 0.15, RAIL_Z); geosS.push(g); }
+    // the bed: a low trapezoid of gravel, wider at the bottom
+    { const sh = new THREE.Shape(); sh.moveTo(-2.3, -0.3); sh.lineTo(-1.55, 0.12); sh.lineTo(1.55, 0.12); sh.lineTo(2.3, -0.3); sh.lineTo(-2.3, -0.3);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: LEN, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(-LEN / 2, y0 + 0.02, RAIL_Z); projectUV(g, 2.2); geosB.push(g); }
+    const meshes = [[geosR, railMat], [geosW, rust], [geosS, sleeper], [geosB, bedMat]].map(([gs, m]) => { const o = new THREE.Mesh(mergeGeometries(gs), m); o.receiveShadow = true; o.matrixAutoUpdate = false; o.updateMatrix(); scene.add(o); gs.forEach(g => g.dispose()); return o; });
+    // stone portals at both ends: an arched opening with a keystone and cornice, wing walls into the hillside,
+    // and a tunnel tube of the same arch that fades into the dark, with small lamps along its wall
+    const portalStone = makeMat('#a39d92', 'stone', { roughness: 0.95 }), trim = makeMat('#8d877c', 'concrete', { roughness: 0.9 });
+    const W = 2.25, HA = 3.1;                                                              // half width of the opening, springing height of the arch
+    const archShape = (w, h, holeW) => { const sh = new THREE.Shape(); sh.moveTo(-w, 0); sh.lineTo(w, 0); sh.lineTo(w, h); sh.lineTo(-w, h); sh.lineTo(-w, 0);
+      if (holeW){ const ho = new THREE.Path(); ho.moveTo(-holeW, 0); ho.lineTo(-holeW, HA); ho.absarc(0, HA, holeW, Math.PI, 0, true); ho.lineTo(holeW, 0); ho.lineTo(-holeW, 0); sh.holes.push(ho); } return sh; };
+    const tunnelInside = new THREE.MeshBasicMaterial({ map: (() => {
+      const c = document.createElement('canvas'), S = 256; c.width = S; c.height = Math.round(S * (HA + W) / (2 * W)); const x = c.getContext('2d'), H = c.height;
+      const vx = S / 2, vy = H * 0.62, arch = (k, fill) => { const w = S / 2 * k, cx = vx + (S / 2 - vx) * k, by = vy + (H - vy) * k, sp = by - (HA / (HA + W)) * H * k;
+        x.beginPath(); x.moveTo(cx - w, by); x.lineTo(cx - w, sp); x.arc(cx, sp, w, Math.PI, 0); x.lineTo(cx + w, by); x.closePath(); x.fillStyle = fill; x.fill(); };
+      for (let i = 0; i <= 14; i++){ const k = 1 - i / 14.5, v = Math.round(70 * k ** 1.6); arch(k, `rgb(${v},${Math.round(v * 0.93)},${Math.round(v * 0.85)})`); }
+      x.strokeStyle = 'rgba(160,150,140,0.5)'; x.lineWidth = 2;
+      for (const r of [-0.32, 0.32]){ x.beginPath(); x.moveTo(vx + r * S, H); x.lineTo(vx + r * 4, vy + 2); x.stroke(); }    // the rails running in
+      for (let i = 1; i < 6; i++){ const k = 1 - i / 6.5, w = S / 2 * k * 0.92, y = vy + (H - vy) * k - H * 0.33 * k; for (const sx of [-1, 1]){ x.fillStyle = `rgba(255,220,150,${0.9 * k + 0.2})`; x.fillRect(vx + sx * w - 2, y, 4 * k + 1, 3 * k + 1); } }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(), fog: true });
+    const lampMat = new THREE.MeshStandardMaterial({ color: '#fff2c8', emissive: '#ffd890', emissiveIntensity: 1.2 });
+    for (const sx of [-1, 1]){
+      const x = sx * (RAIL_END + 2), g = new THREE.Group(); g.position.set(x, y0, RAIL_Z); g.rotation.y = sx * Math.PI / 2; scene.add(g);
+      const face = new THREE.ExtrudeGeometry(archShape(5.2, 7.4, W), { depth: 1.4, bevelEnabled: false }); projectUV(face, 1.6);
+      const fm = new THREE.Mesh(face, portalStone); fm.position.z = -0.3; g.add(fm);
+      const ring = new THREE.ExtrudeGeometry((() => { const sh = new THREE.Shape(); sh.absarc(0, HA, W + 0.45, 0, Math.PI, false); sh.lineTo(-W, HA); sh.absarc(0, HA, W, Math.PI, 0, true); sh.lineTo(W + 0.45, HA); return sh; })(), { depth: 0.25, bevelEnabled: false });
+      projectUV(ring, 1); const rm = new THREE.Mesh(ring, trim); rm.position.z = -0.45; g.add(rm);                 // voussoir ring round the arch
+      const key = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.4), trim); key.position.set(0, HA + W + 0.25, -0.5); g.add(key);
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.4, 1.9), trim); cornice.position.set(0, 7.5, 0.4); g.add(cornice);
+      for (const s of [-1, 1]){ const pil = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.4, 0.4), trim); pil.position.set(s * 4.9, 3.7, -0.45); g.add(pil);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.5, 7), portalStone); wing.position.set(s * 4.6, 1.05, -3.6); wing.rotation.y = -s * 0.35; g.add(wing); }
+      // the inside: the ground cannot have a hole under it, so the tunnel is painted in the arch opening:
+      // rings of arch receding into the dark, the rails running in, and a few lamps along the wall
+      const hole = new THREE.ShapeGeometry((() => { const sh = new THREE.Shape(); sh.moveTo(-W, 0); sh.lineTo(-W, HA); sh.absarc(0, HA, W, Math.PI, 0, true); sh.lineTo(W, 0); sh.lineTo(-W, 0); return sh; })(), 16);
+      { const p = hole.attributes.position, uv = hole.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + W) / (2 * W), p.getY(i) / (HA + W)); }
+      const hm = new THREE.Mesh(hole, tunnelInside); hm.position.z = -0.31; hm.rotation.y = Math.PI; g.add(hm);
+      fm.castShadow = false; tunnelCols.push({ x, z: RAIL_Z, hw: 5.6, hd: 1.2, c: 0, s: 1, br: 5.8, kind: 'tunnel' });
+    }
+    tunnelLamps.push(lampMat);
   }
 
   // ---------- placing buildings ----------
@@ -224,10 +284,11 @@ export function buildWorld(scene, { low }){
   const CH = 50;                 // 50 m pieces: the camera and the shadow pass skip much more of the village than with 100 m ones
   const chunkOf = (x, z) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let g = chunks.get(k); if (!g){ g = new THREE.Group(); g.userData.cx = (Math.floor(x / CH) + 0.5) * CH; g.userData.cz = (Math.floor(z / CH) + 0.5) * CH; chunks.set(k, g); scene.add(g); } return g; };
   function footprint(kind, rot){ const f = FOOT[kind] || [1, 1, 0]; return { hw: f[0], hd: f[1], oz: f[2] || 0 }; }
-  function groundOk(x, z, rad){
+  function groundOk(x, z, rad, tol){
     if (Math.max(Math.abs(x), Math.abs(z)) > LIMIT - rad - 2) return false;
+    tol ??= Math.hypot(x, z) > 125 ? 1.8 : 0.6;                 // out in the rolling hills a house may stand on a gentle slope (its foundation shows)
     const hs = [[0, 0], [rad, 0], [-rad, 0], [0, rad], [0, -rad], [rad, rad], [-rad, -rad], [rad, -rad], [-rad, rad]].map(([a, b]) => meshH(x + a, z + b));
-    return Math.min(...hs) > -0.15 && Math.max(...hs) - Math.min(...hs) < 0.6;
+    return Math.min(...hs) > -0.15 && Math.max(...hs) - Math.min(...hs) < tol;
   }
   const free = (x, z, rad) => solids.every(s => Math.hypot(s.x - x, s.z - z) > s.r + rad);
   const benches = [];          // where riders can sit down and enjoy the view
@@ -262,11 +323,14 @@ export function buildWorld(scene, { low }){
   function place(kind, x, z, rot = 0, opts = {}){
     const m = kind === 'sakura' ? createGameTree() : V[kind]();
     const f = (({ hw, hd, oz }, k) => ({ hw: hw * k, hd: hd * k, oz: oz * k }))(footprint(kind), opts.scale || 1);
-    const y = opts.y ?? Math.min(...[[0, 0], [f.hw, f.hd], [-f.hw, f.hd], [f.hw, -f.hd], [-f.hw, -f.hd]].map(([a, b]) => meshH(x + a * Math.cos(rot) + b * Math.sin(rot), z - a * Math.sin(rot) + b * Math.cos(rot))));
+    let y = opts.y ?? Math.min(...[[0, 0], [f.hw, f.hd], [-f.hw, f.hd], [f.hw, -f.hd], [-f.hw, -f.hd]].map(([a, b]) => meshH(x + a * Math.cos(rot) + b * Math.sin(rot), z - a * Math.sin(rot) + b * Math.cos(rot))));
+    // the new houses have a foundation: they sit level with the ground at the front door, and it shows where the land drops away
+    if (opts.y === undefined && PLINTH.has(kind)){ const d = f.hd + f.oz; y = Math.max(y, meshH(x + Math.sin(rot) * d, z + Math.cos(rot) * d) - 0.06); }
     m.position.set(x, y, z); m.rotation.y = rot;
     if (opts.scale) m.scale.setScalar(opts.scale);
     chunkOf(x, z).add(m);
     if (kind === 'stoneLantern') pools.push([x, y, z, opts.scale || 1]);
+    if (kind === 'streetlight'){ const px = x + Math.sin(rot) * 1.3, pz = z + Math.cos(rot) * 1.3; pools.push([px, meshH(px, pz) + 0.06, pz, 1.7]); }
     m.traverse(o => { if (o.name === 'smoke' || o.name === 'petals' || o.name === 'grillSmoke') animated.push({ node: o, owner: m }); });
     const c = Math.cos(rot), s = Math.sin(rot);
     if (!opts.noCollide){
@@ -427,19 +491,119 @@ export function buildWorld(scene, { low }){
     const ring = along(road.path, s, side * (road.half - 1.4), road.loop); vending.push([ring.x, ring.z]);
   }
 
+  // ---------- the new places out on the bigger map: shops, parks, a playground, a sports ground, a garden ----------
+  const big = {
+    dealer: flatSpot('carDealer', R.outer, ...SITE.dealer.slice(0, 2), 1),
+    thrift: flatSpot('thriftStore', R.outer, ...SITE.thrift.slice(0, 2), 1),
+    armory: flatSpot('weaponShop', R.outer, ...SITE.armory.slice(0, 2), 1),
+  };
+  // display cars in the Sakura Motors showroom and on its forecourt
+  { const b = big.dealer;
+    if (b){ const c = Math.cos(b.rot), s = Math.sin(b.rot);
+      for (const [k, lx, lz, r, col] of [['hatch', -5, -2.2, 0.6, '#d8423c'], ['sedan', 0.3, -2.2, 0.5, '#2f4a7a'], ['suv', 5.4, -2.2, 0.6, '#3b4a3f'], ['pickup', -11, 2, 0.25, '#e6e1d6'], ['coupe', 11, 2, -0.25, '#1f2428'], ['muscle', -11.2, -3.6, 0.25, '#f2c94c']]){
+        const m = createVehicle(k, { body: '#e8504a', trim: '#3b2a22', box: '#f5efe2', carPaint: col }), x = b.x + lx * c + lz * s, z = b.z - lx * s + lz * c;
+        m.position.set(x, Math.abs(lx) < 8 ? b.y + 0.2 : meshH(x, z), z); m.rotation.y = b.rot + r; chunkOf(x, z).add(m);
+        colliders.push({ x, z, hw: 1.0, hd: 2.4, c: Math.cos(b.rot + r), s: Math.sin(b.rot + r), br: 2.6, kind: 'car' });
+      } } }
+  // two apartment blocks by the outer road (homes you can buy a flat in)
+  const flats = [flatSpot('apartment', R.outer, 170, 110, 1), flatSpot('apartment', R.outer, -60, -185, 1)];
+  // a flat patch of ground draped on the land (paths, courts, the playground mat)
+  function pad(w, d, x, z, rot, mat, lift = 0.05){
+    const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 3), Math.ceil(d / 3)); g.rotateX(-Math.PI / 2); g.rotateY(rot);
+    const p = g.attributes.position; for (let i = 0; i < p.count; i++){ const px = p.getX(i) + x, pz = p.getZ(i) + z; p.setXYZ(i, px, meshH(px, pz) + lift, pz); }
+    g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return m;
+  }
+  const lines = (w, d, draw) => { const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * d / w); const g = c.getContext('2d'); draw(g, c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const ok = (x, z, r) => free(x, z, r) && land.roadDist(x, z) > r + 0.6 && !land.onRiver(x, z, r + 2);
+  const putIf = (kind, x, z, rot, opts = {}) => ok(x, z, Math.max(footprint(kind).hw, footprint(kind).hd)) ? place(kind, x, z, rot, opts) : null;
+  const ringAt = (cx, cz, n, rr, fn) => { for (let i = 0; i < n; i++){ const a = i / n * Math.PI * 2; fn(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr, a, i); } };
+  const parkInfo = [];
+  // the town park: a fountain in a paved circle, flower beds, benches facing the water, trees and lamps round it
+  { const [x, z] = SITE.park;
+    pad(19, 19, x, z, 0, new THREE.MeshStandardMaterial({ map: (() => { const t = lines(19, 19, (g, W) => { g.fillStyle = '#d8cdb6'; g.fillRect(0, 0, W, W); g.fillStyle = '#8fb36a'; g.beginPath(); g.arc(W / 2, W / 2, W * 0.36, 0, 7); g.fill(); g.fillStyle = '#d8cdb6'; g.beginPath(); g.arc(W / 2, W / 2, W * 0.17, 0, 7); g.fill(); for (let a = 0; a < 4; a++){ g.save(); g.translate(W / 2, W / 2); g.rotate(a * Math.PI / 2); g.fillRect(-W * 0.04, 0, W * 0.08, W / 2); g.restore(); } }); return t; })(), transparent: true, alphaTest: 0.5, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    place('fountain', x, z, 0, { gap: 1 });
+    ringAt(x, z, 4, 5.2, (px, pz, a) => putIf('flowerBed', px + Math.cos(a + 0.78) * 0, pz, a + Math.PI / 2 + 0.78));
+    ringAt(x, z, 8, 11, (px, pz, a, i) => { if (i % 2) putIf('bench', px, pz, Math.atan2(x - px, z - pz)); else putIf('streetlight', px, pz, Math.atan2(x - px, z - pz) + Math.PI); });
+    ringAt(x, z, 10, 16, (px, pz, a) => { if (ok(px, pz, 1.2)) place('sakura', px, pz, a * 5, { scale: 1.1 }); });
+    for (const k of [-1, 1]) putIf('picnicTable', x + k * 13, z + 13 * k * 0.3, k);
+    parkInfo.push({ kind: 'park', x, z });
+  }
+  // the playground: a soft rubber mat with swings, a slide and a sandbox
+  { const [x, z] = SITE.playground;
+    pad(16, 11, x, z, 0, new THREE.MeshStandardMaterial({ color: '#d9734a', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    putIf('swingSet', x - 4, z - 2, 0); putIf('slide', x + 4, z - 1, Math.PI / 2); putIf('sandbox', x, z + 3, 0.2);
+    for (const k of [-1, 1]) putIf('bench', x + k * 6.5, z + 4.5, Math.PI);
+    putIf('streetlight', x - 8.5, z + 6, Math.PI); putIf('streetlight', x + 8.5, z - 6, 0);
+    ringAt(x, z, 7, 12, (px, pz, a) => { if (ok(px, pz, 1.2)) place('sakura', px, pz, a * 3); });
+    parkInfo.push({ kind: 'playground', x, z });
+  }
+  // the sports ground: a football pitch with goals, and a basketball court beside it
+  { const [x, z] = SITE.sports, PW = 30, PD = 18;
+    pad(PW, PD, x, z, 0, new THREE.MeshStandardMaterial({ map: lines(PW, PD, (g, W, H) => { for (let i = 0; i < 10; i++){ g.fillStyle = i % 2 ? '#6fa84e' : '#78b456'; g.fillRect(i * W / 10, 0, W / 10, H); }
+      g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.strokeRect(8, 8, W - 16, H - 16); g.beginPath(); g.moveTo(W / 2, 8); g.lineTo(W / 2, H - 8); g.stroke(); g.beginPath(); g.arc(W / 2, H / 2, H * 0.17, 0, 7); g.stroke();
+      for (const s of [0, 1]){ const x0 = s ? W - 8 - W * 0.12 : 8; g.strokeRect(x0, H * 0.25, W * 0.12, H * 0.5); } }), roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    for (const s of [-1, 1]) place('soccerGoal', x + s * (PW / 2 - 1.2), z, s > 0 ? -Math.PI / 2 : Math.PI / 2, { gap: 0.2, noPaint: true });
+    const bx = x, bz = z + PD / 2 + 7.5;
+    pad(14, 9, bx, bz, 0, new THREE.MeshStandardMaterial({ map: lines(14, 9, (g, W, H) => { g.fillStyle = '#4a6a8a'; g.fillRect(0, 0, W, H); g.fillStyle = '#c86a3a'; g.fillRect(14, 14, W - 28, H - 28);
+      g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(14, 14, W - 28, H - 28); g.beginPath(); g.moveTo(W / 2, 14); g.lineTo(W / 2, H - 14); g.stroke(); g.beginPath(); g.arc(W / 2, H / 2, H * 0.14, 0, 7); g.stroke(); }), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+    for (const s of [-1, 1]) place('basketHoop', bx + s * 6.2, bz, s > 0 ? -Math.PI / 2 : Math.PI / 2, { gap: 0.2 });
+    for (let i = -2; i <= 2; i++) putIf('bench', x + i * 5, z - PD / 2 - 2.2, 0);
+    for (const [px, pz] of [[x - PW / 2 - 2, z - PD / 2 - 2], [x + PW / 2 + 2, z - PD / 2 - 2], [x - PW / 2 - 2, z + PD / 2 + 2], [x + PW / 2 + 2, z + PD / 2 + 2]]) putIf('streetlight', px, pz, Math.atan2(x - px, z - pz));
+    solids.push({ x, z, r: 19 }); solids.push({ x: bx, z: bz, r: 8 });
+    parkInfo.push({ kind: 'sports', x, z, ball: [x, z], pitch: [PW, PD], court: [bx, bz] });
+  }
+  // a quiet garden: stone lanterns, rocks, flower beds and benches under the trees
+  { const [x, z] = SITE.garden;
+    pad(12, 12, x, z, 0.4, new THREE.MeshStandardMaterial({ color: '#e4dac4', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    ringAt(x, z, 5, 3.2, (px, pz, a, i) => place(i % 2 ? 'rock' : 'bush', px, pz, a * 2, { gap: 0.1, scale: 1.2 + (i % 3) * 0.3, noCollide: i % 2 === 0 }));
+    ringAt(x, z, 4, 7.5, (px, pz, a) => putIf('stoneLantern', px, pz, Math.atan2(x - px, z - pz), { gap: 0.2 }));
+    ringAt(x, z, 4, 9, (px, pz, a) => putIf('bench', px + Math.cos(a + 0.4) * 0, pz, Math.atan2(x - px, z - pz)));
+    ringAt(x, z, 9, 13, (px, pz, a) => { if (ok(px, pz, 1.2)) place('sakura', px, pz, a * 7, { scale: 1.15 }); });
+    parkInfo.push({ kind: 'garden', x, z });
+  }
+  // streetlights along the asphalt roads, alternating sides (the lamps glow and light the road at night)
+  for (const road of roads){
+    if (road.style !== 'asphalt' || road.name === 'hill') continue;
+    const n = road.path.length - 1;
+    for (let s = 8, k = 0; s < n - 4; s += 27, k++){
+      const side = k % 2 ? 1 : -1, sp = roadside(road, s, side, 0, 0.9);
+      if (free(sp.x, sp.z, 0.5) && land.roadDist(sp.x, sp.z) > 0.6 && !onBridge(sp.x, sp.z) && !land.onRiver(sp.x, sp.z, 1.5) && Math.max(Math.abs(sp.x), Math.abs(sp.z)) < LIMIT - 2) place('streetlight', sp.x, sp.z, sp.rot, { gap: 0.3, noPaint: true });
+    }
+  }
+  // boulders and stone clusters out in the hills
+  { const br = rng(99);
+    for (let i = 0, n = 0; i < 1500 && n < 120; i++){
+      const a = br() * Math.PI * 2, d = 120 + br() * 112, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (Math.max(Math.abs(x), Math.abs(z)) > LIMIT - 4 || land.roadDist(x, z) < 3 || land.onRiver(x, z, 3) || Math.abs(z - RAIL_Z) < 6 || !free(x, z, 1.6)) continue;
+      const sc = 1.0 + br() * 2.4; place('rock', x, z, br() * 6, { y: meshH(x, z) - 0.25 * sc, scale: sc, gap: 0.4 }); n++;
+      for (let k = 0, m = (br() * 3) | 0; k < m; k++){ const px = x + (br() - 0.5) * 5, pz = z + (br() - 0.5) * 5; if (free(px, pz, 0.6) && land.roadDist(px, pz) > 2) place('rock', px, pz, br() * 6, { y: meshH(px, pz) - 0.1, scale: 0.5 + br() * 0.5, gap: 0.1 }); }
+    }
+  }
+
   // ---------- fill the roadsides with homes, shops and trees ----------
   const rand = rng(7);
   const homes = [];
+  for (const b of flats) if (b) homes.push({ x: b.door[0], z: b.door[1], h: b.rot, kind: 'apartment', bx: b.x, bz: b.z });
+  const RESIDENTIAL = new Set(['house', 'houseModern', 'houseBrick', 'cottage', 'apartment', 'familyHouse']);
   for (const road of roads){
     if (road.name === 'hill') continue;
     const n = road.path.length - 1, step = 15 + (road.name === 'ring' ? 4 : 0);
     for (const side of [-1, 1]){
       for (let s = 6 + rand() * 4; s < n - 6; s += step + rand() * 5){
-        const pick = rand(), kind = pick < 0.6 ? 'house' : pick < 0.74 ? 'shop' : 'sakura';
-        const f = footprint(kind), sp = roadside(road, s, side, f.hd, kind === 'sakura' ? 1.2 : 1.6), rad = Math.max(f.hw, f.hd);
-        if (!groundOk(sp.x, sp.z, rad) || !free(sp.x, sp.z, rad + 0.6) || land.roadDist(sp.x, sp.z) < rad + 0.5 || land.onRiver(sp.x, sp.z, rad + 3)) continue;
-        const b = place(kind, sp.x, sp.z, sp.rot);
-        if (kind === 'house') homes.push({ x: b.door[0], z: b.door[1], h: sp.rot });
+        // the old village keeps mostly wooden townhouses; out on the new roads every kind of home turns up
+        const pick = rand(), out = road.name === 'outer' || road.name.startsWith('spoke');
+        const kind0 = out ? (pick < 0.16 ? 'house' : pick < 0.32 ? 'houseModern' : pick < 0.46 ? 'houseBrick' : pick < 0.6 ? 'cottage' : pick < 0.7 ? 'apartment' : pick < 0.82 ? 'familyHouse' : pick < 0.88 ? 'shop' : 'sakura')
+          : (pick < 0.38 ? 'house' : pick < 0.46 ? 'cottage' : pick < 0.53 ? 'houseModern' : pick < 0.6 ? 'familyHouse' : pick < 0.74 ? 'shop' : 'sakura');
+        // a big house that does not fit the gap gives way to a smaller one
+        let b = null, kind = kind0;
+        for (const k of kind0 === 'apartment' || kind0 === 'familyHouse' ? [kind0, 'houseModern', 'cottage'] : [kind0]){
+          const f = footprint(k), sp = roadside(road, s, side, f.hd + f.oz, k === 'sakura' ? 1.2 : 1.6), rad = Math.max(f.hw, f.hd);
+          if (!groundOk(sp.x, sp.z, rad) || !free(sp.x, sp.z, rad + 0.6) || land.roadDist(sp.x, sp.z) < rad + 0.5 || land.onRiver(sp.x, sp.z, rad + 3)) continue;
+          b = place(k, sp.x, sp.z, sp.rot); kind = k; break;
+        }
+        if (!b) continue;
+        const sp = b;
+        if (RESIDENTIAL.has(kind)) homes.push({ x: b.door[0], z: b.door[1], h: b.rot, kind, bx: b.x, bz: b.z });
       }
     }
   }
@@ -457,14 +621,14 @@ export function buildWorld(scene, { low }){
     const [x, z] = RIVER[i]; if (Math.abs(x) > LIMIT - 6) continue;
     for (const side of [-1, 1]){ const p = along(RIVER, i, side * (RIVER_HALF + 5.5)); if (groundOk(p.x, p.z, 0.6) && free(p.x, p.z, 1.4) && land.roadDist(p.x, p.z) > 1.8) place('sakura', p.x, p.z, rand() * 6); }
   }
-  for (let i = 0, n = 0; i < 1500 && n < 110; i++){
+  for (let i = 0, n = 0; i < 4000 && n < 230; i++){
     const x = (rand() * 2 - 1) * (LIMIT - 6), z = (rand() * 2 - 1) * (LIMIT - 6);
     if (Math.abs(z - RAIL_Z) < 5 || !groundOk(x, z, 0.6) || land.roadDist(x, z) < 2.2 || land.onRiver(x, z, 4) || !free(x, z, 1.6)) continue;
     place('sakura', x, z, rand() * 6); n++;
   }
   // a band of trees beyond the edge, where the valley rises into the mountains
-  for (let i = 0, n = 0; i < 600 && n < 70; i++){
-    const a = rand() * Math.PI * 2, d = 162 + rand() * 40, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 1.1;
+  for (let i = 0, n = 0; i < 900 && n < 110; i++){
+    const a = rand() * Math.PI * 2, d = 232 + rand() * 30, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 1.1;
     if (land.onRiver(x, z, 5) || land.height(x, z) < 0) continue;
     const t = createGameTree(); t.position.set(x, land.height(x, z) - 0.2, z); t.rotation.y = a; t.scale.setScalar(1.2 + rand() * 0.6); chunkOf(x, z).add(t); n++;
   }
@@ -483,6 +647,7 @@ export function buildWorld(scene, { low }){
   }
   const lampMaterials = new Set();
   for (const g of chunks.values()) for (const m of bake(g)) lampMaterials.add(m.material);
+  tunnelLamps.forEach(m => lampMaterials.add(m));
   buildPaint(paintRound, true); buildPaint(paintBox, false);
 
   // =====================================================================
@@ -559,7 +724,7 @@ export function buildWorld(scene, { low }){
       t.root.position.set(p.x, surfaceY(p.x, p.z), p.z); t.root.rotation.y = p.h; t.root.visible = Math.hypot(p.x - cam.x, p.z - cam.z) < far + 30;
       if (t.root.visible) animateNpc(t.root, T);
     }
-    train.x = trainX(T); train.root.position.set(train.x, land.height(train.x, RAIL_Z), RAIL_Z); train.root.rotation.y = Math.PI / 2; train.root.visible = Math.abs(train.x) < RAIL_END + 2;
+    train.x = trainX(T); train.root.position.set(train.x, land.height(train.x, RAIL_Z) + 0.4, RAIL_Z); train.root.rotation.y = Math.PI / 2; train.root.visible = Math.abs(train.x) < RAIL_END + 16;
     for (const a of animated){ animateVillage(a.wrap, T); animateFood(a.wrap, T); }
     water.userData.flow(T);
     const cf = Q.cf;
@@ -591,7 +756,7 @@ export function buildWorld(scene, { low }){
       const al = (x - t.px) * fx + (z - t.pz) * fz, side = -(x - t.px) * fz + (z - t.pz) * fx;
       if (Math.abs(al) < 1.75 + r && Math.abs(side) < 0.75 + r){ const s = Math.sign(side) || 1; return { dmg: 22, px: -fz * s * 2.2 + fx * 1.2, pz: fx * s * 2.2 + fz * 1.2, by: 'a kei truck' }; }
     }
-    if (Math.abs(z - RAIL_Z) < 1.35 + r && Math.abs(x - train.x) < 6 + r){ const s = z > RAIL_Z ? 1 : -1; return { dmg: 40, px: 0, pz: s * 3.2, by: 'the train' }; }
+    if (Math.abs(z - RAIL_Z) < 1.45 + r && Math.abs(x - train.x) < 13.4 + r){ const s = z > RAIL_Z ? 1 : -1; return { dmg: 40, px: 0, pz: s * 3.2, by: 'the train' }; }
     for (const n of npcs){
       if (n.px === undefined || n.kind === 'crow') continue;
       const d = Math.hypot(x - n.px, z - n.pz);
@@ -605,8 +770,10 @@ export function buildWorld(scene, { low }){
   // nothing in the world casts a live shadow any more: the painted patches stand in for it
   scene.traverse(o => { if (o.isMesh || o.isInstancedMesh) o.castShadow = false; });
   return {
+    big: Object.fromEntries(Object.entries(big).map(([k, b]) => [k, { x: b.door[0], z: b.door[1], h: b.rot, bx: b.x, bz: b.z }])), parks: parkInfo,
     marts: marts.map(b => ({ x: b.door[0], z: b.door[1], h: b.rot, bx: b.x, bz: b.z })),
     paintBlob: (w, d) => { const b = new THREE.Mesh(BLOB_GEO, PAINT_MAT.round); b.scale.set(w * 2, 1, d * 2); b.position.y = 0.06; b.renderOrder = 1; b.name = 'player-blob'; return b; },
+    addCollider(k){ colliders.push(k); return k; }, removeCollider(k){ const i = colliders.indexOf(k); if (i >= 0) colliders.splice(i, 1); },
     update, setQuality, collide, hazard, surfaceY, isWater, onBridge, clampBridge, setSeason,
     shops: shops.map(s => ({ key: s.key, x: s.door[0], z: s.door[1], h: s.rot })), homes, vending,
     spawn: { x: spawn.x, z: spawn.z, h: spawn.h }, roads, river: RIVER, riverHalf: RIVER_HALF, hill: HILL, railZ: RAIL_Z,
