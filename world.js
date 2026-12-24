@@ -133,7 +133,9 @@ function along(path, s, off = 0, loop = false){
   return { x: ax + (bx - ax) * t - tz * off, z: az + (bz - az) * t + tx * off, h: Math.atan2(tx, tz), tx, tz };
 }
 
-export function buildWorld(scene, { low }){
+export async function buildWorld(scene, { low }){
+  // the build pauses between parts so the page stays alive and the loading bar can move
+  const __T = [performance.now()], step = (n, pct) => { __T.push(n, Math.round(performance.now() - __T[0])); window.__ppProgress?.(pct); return new Promise(r => setTimeout(r, 0)); }; window.__wt = __T;
   resetVariety(4242);
   const roads = buildRoads();
   const rail = { path: samplePath([[-320, RAIL_Z], [320, RAIL_Z]], 2), half: 2.2 };
@@ -142,11 +144,13 @@ export function buildWorld(scene, { low }){
   // where the valley floor along the railway meets the mountains: the tunnels go in there
   const RAIL_END = (() => { const l0 = makeLand({ ...landOpts, roads: [...roads, rail] }), h0 = l0.height(0, RAIL_Z); let x = 60; while (x < 300 && l0.height(x, RAIL_Z) - h0 < 1.2 && l0.height(-x, RAIL_Z) - h0 < 1.2) x += 1; return x - 1; })();
   { const l0 = makeLand({ ...landOpts, roads }), y0 = l0.base(0, RAIL_Z); rail.level = x => Math.abs(x) < RAIL_END + 3 ? y0 : null; }   // a level cutting right up to the portals
+  await step("before land", 17);
   const land = makeLand({ ...landOpts, roads: [...roads, rail] });
+  await step("land", 24);
 
   // the exact height of the ground mesh as drawn (it is a grid of triangles, coarser than land.height on steep slopes),
   // so buildings, NPCs and players stand on the ground you see instead of floating or sinking on slopes
-  const GS = 520, GN = 228, GC = GS / GN, TILES = 6;
+  const GS = 520, GN = low ? 160 : 228, GC = GS / GN, TILES = 6;
   function meshH(x, z){
     const fx = (x + GS / 2) / GC, fz = (z + GS / 2) / GC;
     if (fx < 0 || fz < 0 || fx >= GN || fz >= GN) return land.height(x, z);
@@ -163,6 +167,7 @@ export function buildWorld(scene, { low }){
     if (Math.abs(lx) > 5 || Math.abs(lz) > 5) return -Infinity;
     return d.y + d.sc * (Math.abs(lx) <= 4.5 && Math.abs(lz) <= 4.5 ? 1.0 : 0.5);
   }
+  await step("before ground", 31);
   // ---------- ground, water and roads ----------
   // the valley floor in 4 x 4 tiles on one shared grid, so the camera only draws the tiles it can see
   const tiles = [];
@@ -275,6 +280,7 @@ export function buildWorld(scene, { low }){
     tunnelLamps.push(lampMat);
   }
 
+  await step("before placing", 38);
   // ---------- placing buildings ----------
   const colliders = [];          // rotated rectangles {x, z, hw, hd, c, s, br}
   colliders.push(...tunnelCols);
@@ -357,6 +363,7 @@ export function buildWorld(scene, { low }){
     return place(kind, sp.x, sp.z, sp.rot, extra);
   }
 
+  await step("before landmarks", 45);
   // ---------- landmarks and delivery spots ----------
   const postOffice = landmark('postOffice', R.main, 6, -22, 1);
   const shops = [
@@ -388,6 +395,7 @@ export function buildWorld(scene, { low }){
   { const w = roadside(R.north, sAt(R.north, -60, -83) + 9, 1, 0.85); place('well', w.x, w.z, w.rot); }
   const stationX = -26;
   place('station', stationX, RAIL_Z - 2.6 - 1.55, 0, { y: land.height(stationX, RAIL_Z - 4) });
+  await step("before pagoda", 52);
   // ---------- pagoda grounds: a wide open summit inside a red fence, reached by the mountain road ----------
   const top = land.height(HILL.x, HILL.z);
   {
@@ -491,6 +499,7 @@ export function buildWorld(scene, { low }){
     const ring = along(road.path, s, side * (road.half - 1.4), road.loop); vending.push([ring.x, ring.z]);
   }
 
+  await step("before parks", 59);
   // ---------- the new places out on the bigger map: shops, parks, a playground, a sports ground, a garden ----------
   const big = {
     dealer: flatSpot('carDealer', R.outer, ...SITE.dealer.slice(0, 2), 1),
@@ -572,7 +581,7 @@ export function buildWorld(scene, { low }){
   }
   // boulders and stone clusters out in the hills
   { const br = rng(99);
-    for (let i = 0, n = 0; i < 1500 && n < 120; i++){
+    for (let i = 0, n = 0; i < 1500 && n < (low ? 55 : 120); i++){
       const a = br() * Math.PI * 2, d = 120 + br() * 112, x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (Math.max(Math.abs(x), Math.abs(z)) > LIMIT - 4 || land.roadDist(x, z) < 3 || land.onRiver(x, z, 3) || Math.abs(z - RAIL_Z) < 6 || !free(x, z, 1.6)) continue;
       const sc = 1.0 + br() * 2.4; place('rock', x, z, br() * 6, { y: meshH(x, z) - 0.25 * sc, scale: sc, gap: 0.4 }); n++;
@@ -580,6 +589,7 @@ export function buildWorld(scene, { low }){
     }
   }
 
+  await step("before roadsides", 66);
   // ---------- fill the roadsides with homes, shops and trees ----------
   const rand = rng(7);
   const homes = [];
@@ -621,13 +631,13 @@ export function buildWorld(scene, { low }){
     const [x, z] = RIVER[i]; if (Math.abs(x) > LIMIT - 6) continue;
     for (const side of [-1, 1]){ const p = along(RIVER, i, side * (RIVER_HALF + 5.5)); if (groundOk(p.x, p.z, 0.6) && free(p.x, p.z, 1.4) && land.roadDist(p.x, p.z) > 1.8) place('sakura', p.x, p.z, rand() * 6); }
   }
-  for (let i = 0, n = 0; i < 4000 && n < 230; i++){
+  for (let i = 0, n = 0; i < 4000 && n < (low ? 140 : 230); i++){
     const x = (rand() * 2 - 1) * (LIMIT - 6), z = (rand() * 2 - 1) * (LIMIT - 6);
     if (Math.abs(z - RAIL_Z) < 5 || !groundOk(x, z, 0.6) || land.roadDist(x, z) < 2.2 || land.onRiver(x, z, 4) || !free(x, z, 1.6)) continue;
     place('sakura', x, z, rand() * 6); n++;
   }
   // a band of trees beyond the edge, where the valley rises into the mountains
-  for (let i = 0, n = 0; i < 900 && n < 110; i++){
+  for (let i = 0, n = 0; i < 900 && n < (low ? 55 : 110); i++){
     const a = rand() * Math.PI * 2, d = 232 + rand() * 30, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 1.1;
     if (land.onRiver(x, z, 5) || land.height(x, z) < 0) continue;
     const t = createGameTree(); t.position.set(x, land.height(x, z) - 0.2, z); t.rotation.y = a; t.scale.setScalar(1.2 + rand() * 0.6); chunkOf(x, z).add(t); n++;
@@ -646,7 +656,9 @@ export function buildWorld(scene, { low }){
     im.name = 'lantern-pools'; im.visible = false; im.renderOrder = 2; scene.add(im); poolMat.userData.mesh = im;
   }
   const lampMaterials = new Set();
-  for (const g of chunks.values()) for (const m of bake(g)) lampMaterials.add(m.material);
+  await step("bake start", 73);
+  { let k = 0; const all = [...chunks.values()]; for (const g of all){ for (const m of bake(g)) lampMaterials.add(m.material); if (++k % 6 === 0) await step("bake", 73 + 7 * k / all.length); } }
+  await step("bake end", 80);
   tunnelLamps.forEach(m => lampMaterials.add(m));
   buildPaint(paintRound, true); buildPaint(paintBox, false);
 
@@ -699,7 +711,7 @@ export function buildWorld(scene, { low }){
   }
 
   const ringLen = L(R.ring);
-  const Q = { npc: low ? 80 : 115, cf: low ? 175 : 260 };   // draw distances (the graphics setting changes them)
+  const Q = { npc: low ? 60 : 115, cf: low ? 140 : 260 };   // draw distances (the graphics setting changes them)
   const setQuality = q => Object.assign(Q, q);
   function update(T, dt, cam){
     const far = Q.npc;
@@ -769,6 +781,7 @@ export function buildWorld(scene, { low }){
   const spawn = along(R.main.path, sAt(R.main, postOffice.x, postOffice.z) + 6, -1.4);
   // nothing in the world casts a live shadow any more: the painted patches stand in for it
   scene.traverse(o => { if (o.isMesh || o.isInstancedMesh) o.castShadow = false; });
+  land.doneBuilding();
   return {
     big: Object.fromEntries(Object.entries(big).map(([k, b]) => [k, { x: b.door[0], z: b.door[1], h: b.rot, bx: b.x, bz: b.z }])), parks: parkInfo,
     marts: marts.map(b => ({ x: b.door[0], z: b.door[1], h: b.rot, bx: b.x, bz: b.z })),

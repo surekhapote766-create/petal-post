@@ -84,7 +84,14 @@ export function makeLand({ hills = [], peaks = [], river = null, roads = [], sno
   const paths = [...roads.map(r => ({ path: r.path, reach: r.half + (r.level ? 10 : 6) })), ...(river ? [{ path: river.path, reach: river.half + 9 }] : [])];
   const near = segGrid(paths);
   const roadH = roads.map(r => r.path.map(([x, z]) => base(x, z)));
+  // while the world is being built the same points are asked for many times (mesh, normals, colours, placing):
+  // remember them then, and stop remembering once the build is done (see land.doneBuilding)
+  let memo = new Map();
   function height(x, z){
+    if (memo){ const xi = Math.round(x * 64), zi = Math.round(z * 64); if (Math.abs(x * 64 - xi) < 1e-6 && Math.abs(z * 64 - zi) < 1e-6){ const k = (xi + 65536) * 131072 + zi + 65536, v = memo.get(k); if (v !== undefined) return v; const h = rawHeight(x, z); memo.set(k, h); return h; } }
+    return rawHeight(x, z);
+  }
+  function rawHeight(x, z){
     let h = base(x, z);
     roads.forEach((r, ri) => {
       const n = near(x, z, ri); if (n.i < 0) return;
@@ -97,7 +104,7 @@ export function makeLand({ hills = [], peaks = [], river = null, roads = [], sno
   }
   const onRiver = (x, z, pad = 0) => { if (!river) return false; const n = near(x, z, roads.length); return n.i >= 0 && n.d < river.half + pad; };
   const roadDist = (x, z) => { let d = 1e9; roads.forEach((r, ri) => { const n = near(x, z, ri); if (n.i >= 0) d = Math.min(d, n.d - r.half); }); return d; };
-  return { height, base, onRiver, roadDist, snow };
+  return { height, base, onRiver, roadDist, snow, doneBuilding(){ memo = null; } };
 }
 
 // Ground mesh coloured by height and slope, recoloured per season.

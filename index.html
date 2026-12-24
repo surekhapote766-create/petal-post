@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#f6e3c7">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Petal Post">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
 <title>Petal Post</title>
 <meta name="claude:search" content="Petal Post, a 3D multiplayer delivery race where players ride scooters, pick up fragile packages, deliver them for coins, use power-ups and ram rivals in 5-minute rounds. Phone joystick and buttons or keyboard. Like a kart racer or a courier driving game.">
 <style>
@@ -37,7 +43,8 @@
   .err{color:#b3261e;min-height:20px;font-size:14px;margin-top:10px}
   .help{color:#8a6b55;font-size:12px;margin-top:12px;line-height:1.5}
   #hud{position:fixed;inset:0;pointer-events:none;z-index:5;display:none}
-  #top{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  #top{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;z-index:3;pointer-events:none}
+  #top .col{pointer-events:none}
   .col{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
   .col.right{align-items:flex-end}
   #minimap{border-radius:14px;border:2px solid #fffaf2;box-shadow:0 2px 10px #0003;opacity:.92}
@@ -80,6 +87,20 @@
   #pads #item{width:64px;height:64px;background:#4aa8d8c0;font-size:12px}
   #pads #ride{width:60px;height:60px;background:#6cc07ac0;font-size:12px}
   #fs{position:absolute;left:8px;bottom:8px;pointer-events:auto}
+  #loadbar{margin:6px 0 10px;font-size:13px;color:#6a4a36}#loadbar.bad{color:#c8423c;font-weight:700}
+  #loadtrack{height:8px;border-radius:5px;background:#0001;overflow:hidden;margin-top:5px}#loadfill{display:block;height:100%;width:3%;background:linear-gradient(90deg,#e46a8c,#f29a38);transition:width .25s}
+  button.waiting{opacity:.6}
+  #mainmenu{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:#0006}
+  #mainmenu .mm-card{background:#fffaf2;border-radius:16px;padding:12px 14px;max-width:min(560px,94vw);max-height:92vh;overflow:auto;box-shadow:0 10px 40px #0005}
+  .mm-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:17px}
+  #mmclose{border:0;background:#0001;border-radius:50%;width:34px;height:34px;font-size:16px;cursor:pointer}
+  .mm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .mm-grid button{border:0;border-radius:12px;background:#f1e6d4;padding:12px 10px;font:700 14px system-ui;color:#3b2a22;text-align:left;cursor:pointer}
+  .mm-grid button.on{background:#e46a8c;color:#fff}
+  #mm-note{font-size:12px;color:#8a6b55;margin:10px 2px 0}
+  #bagbtn{display:none}
+  #board{display:none} body.showboard #board{display:block}
+  #keyshelp{display:none!important} body.showkeys #keyshelp{display:block!important}
   #rotate{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;text-align:center;background:#3b2a22ee;color:#fff;font-size:18px;padding:30px}
   @media (orientation:portrait) and (pointer:coarse){ body.playing #rotate{display:flex} }
   .touch-only{display:none}
@@ -210,14 +231,48 @@ body.freecam #goal, body.freecam #speed, body.freecam #pads, body.freecam #menu{
 </div>
 
 <div id="rotate">Turn your phone sideways to ride</div>
+<script>
+// Until the village has downloaded and been built, the play buttons show a loading bar. A tap made while
+// loading is remembered and starts the game the moment it is ready, and any error is shown in the lobby.
+(() => {
+  const ids = ['practice', 'walktest', 'create', 'join'], label = {};
+  let wanted = null, done = false, t0 = Date.now();
+  const bar = document.createElement('div'); bar.id = 'loadbar'; bar.innerHTML = '<div id="loadtxt">Loading the village…</div><div id="loadtrack"><i id="loadfill"></i></div>';
+  const lobby = document.getElementById('lobby'), first = document.getElementById('practice');
+  first.parentElement.before(bar);
+  ids.forEach(id => { const b = document.getElementById(id); if (!b) return; label[id] = b.textContent; b.classList.add('waiting');
+    b.addEventListener('click', e => { if (done) return; window.__ppFull?.(); e.stopImmediatePropagation(); e.preventDefault(); wanted = id; b.textContent = 'Starting when ready…'; }, true); });
+  let p = 0; const tick = setInterval(() => { if (done) return clearInterval(tick); p = Math.min(92, p + (95 - p) * 0.04); document.getElementById('loadfill').style.width = p + '%';
+    if (Date.now() - t0 > 30000) document.getElementById('loadtxt').textContent = 'Still loading… a slow connection takes longer, please wait'; }, 250);
+  window.__ppProgress = (k, text) => { p = Math.max(p, k); if (text) document.getElementById('loadtxt').textContent = text; };
+  window.__ppReady = () => { done = true; bar.remove(); ids.forEach(id => { const b = document.getElementById(id); if (b){ b.classList.remove('waiting'); b.textContent = label[id]; } }); if (wanted) document.getElementById(wanted).click(); };
+  const show = m => { if (done) return; document.getElementById('loadtxt').textContent = 'Could not start: ' + m + ' · reload the page'; bar.classList.add('bad'); };
+  addEventListener('error', e => show(e.message || 'a file failed to load'), true);
+  addEventListener('unhandledrejection', e => show(String(e.reason?.message || e.reason)));
+  // phones: tapping Play goes full screen and turns sideways (that hides the browser's address and search bar)
+  ids.forEach(id => document.getElementById(id)?.addEventListener('click', () => window.__ppFull?.(), true));
+  window.__ppFull = () => {
+    if (!(matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window)) return;
+    const d = document.documentElement, rq = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!document.fullscreenElement && rq) { try { const r = rq.call(d, { navigationUI: 'hide' }); (r?.then ? r : Promise.resolve()).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {} }
+    else screen.orientation?.lock?.('landscape').catch(() => {});
+  };
+})();
+</script>
 <div id="hurt"></div>
+<!-- everything that is not needed every second lives in this menu -->
+<div id="mainmenu" style="display:none"><div class="mm-card"><div class="mm-head"><b>Menu</b><button id="mmclose" aria-label="Close">✕</button></div><div class="mm-grid">
+  <button id="wbtn">🚲 Rider &amp; garage</button><button id="mm-bag">🎒 Bag</button><button id="mm-items">📦 Items</button><button id="mm-missions">📜 Missions</button>
+  <button id="chatbtn">💬 Chat</button><button id="cambtn">🎥 Free camera</button><button id="gfxbtn">⚙ Auto</button><button id="fsbtn">⛶ Full screen</button>
+  <button id="mm-board">🏆 Scores</button><button id="mm-keys" class="keys-only">⌨ Controls</button>
+</div><p id="mm-note">Tip: on a phone, use your browser's <b>Add to Home screen</b> to open Petal Post as an app: full screen and sideways, with no address or search bar.</p></div></div>
 
 <div id="hud">
   <div id="top">
     <div class="col">
       <div class="chip"><span id="timer">5:00</span> <span id="phase"></span><button id="start" style="display:none">Open shops</button></div>
       <div class="chip" id="daychip">Spring</div>
-      <div class="chip"><button id="wbtn" data-s="☰">☰ Rider &amp; garage</button><button id="cambtn" data-s="🎥">🎥 CAM</button><button id="chatbtn" data-s="💬">💬 Chat</button><button id="gfxbtn" data-s="⚙">⚙ Auto</button>🪙 <b class="coinnum">0</b></div>
+      <div class="chip"><button id="menubtn">☰ Menu</button> 🪙 <b class="coinnum">0</b></div>
       <div class="chip" id="roomchip" style="display:none">Room <b id="roomCode"></b><button id="copy">Copy invite</button></div>
       <div id="feed"></div>
     </div>
@@ -234,7 +289,6 @@ body.freecam #goal, body.freecam #speed, body.freecam #pads, body.freecam #menu{
   <div id="menu" style="display:none"><div class="mhead"><b id="menuname"></b><span>Pick one order · the clock starts when you take it</span></div><div id="menulist"></div></div>
   <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="120" placeholder="Say something to the room · Enter to send" autocomplete="off" style="display:none"></div>
   <div id="fcpads" class="touch-only"><button id="fcup">▲</button><button id="fcdown">▼</button></div>
-  <div id="fs" class="chip touch-only"><button id="fsbtn">Fullscreen</button></div>
   <div id="keyshelp" class="keys-only">W go · S brake · A/D steer · Shift boost · Space power-up (cars: handbrake, H horn) · F get off / on · M garage · C free camera · B bag · 1–9 items · V use · R turn · X pick up · Z copy · I items · Enter chat</div>
 </div>
 
@@ -408,7 +462,18 @@ function updateMine(){
 document.querySelectorAll('#wtabs button').forEach(b => b.onclick = () => { wTab = b.dataset.tab; pendingBuy = ''; renderWardrobe(); });
 $('wclose').onclick = closeWardrobe;
 $('openw').onclick = () => openWardrobe('char');
-$('wbtn').onclick = () => openWardrobe();
+$('wbtn').onclick = () => { closeMainMenu(); openWardrobe(); };
+// the main menu
+function openMainMenu(){ $('mainmenu').style.display = 'flex'; $('mm-board').classList.toggle('on', document.body.classList.contains('showboard')); $('mm-keys').classList.toggle('on', document.body.classList.contains('showkeys')); }
+function closeMainMenu(){ $('mainmenu').style.display = 'none'; }
+$('menubtn').onclick = () => $('mainmenu').style.display === 'flex' ? closeMainMenu() : openMainMenu();
+$('mmclose').onclick = closeMainMenu;
+$('mainmenu').addEventListener('pointerdown', e => { if (e.target.id === 'mainmenu') closeMainMenu(); });
+$('mm-bag').onclick = () => { closeMainMenu(); life.openPanel('bag'); };
+$('mm-items').onclick = () => { closeMainMenu(); life.openPanel('items'); };
+$('mm-missions').onclick = () => { closeMainMenu(); life.openPanel('journal'); };
+$('mm-board').onclick = () => { document.body.classList.toggle('showboard'); openMainMenu(); };
+$('mm-keys').onclick = () => { document.body.classList.toggle('showkeys'); openMainMenu(); };
 // colour changes repaint the garage pictures
 document.querySelectorAll('#sw-body button, #sw-trim button, #sw-box button').forEach(b => b.addEventListener('click', () => updateMine()));
 updateMine();
@@ -438,7 +503,9 @@ camera.position.set(0, 30, 70);
 // the valley: land, river, roads, buildings, NPCs, kei trucks and the local train
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.4;
-const world = buildWorld(scene, { low: isTouch });
+const buildT0 = performance.now();
+const world = await buildWorld(scene, { low: isTouch });
+const buildMs = Math.round(performance.now() - buildT0); window.__ppProgress?.(85, 'Almost there…');
 const LIMIT = WORLD_LIMIT;
 // sky, clouds, stars, aurora, sun and moon; one day = 40 minutes of the wall clock
 const sky = createSky(scene, { low: isTouch, radius: isTouch ? 310 : 400 });
@@ -451,11 +518,12 @@ sunL.castShadow = true;
 // ---------------- graphics setting: Low / Balanced / High (Auto picks one for this device) ----------------
 // Low has painted shadows only (no shadow pass at all), keeps the picture at 1x and draws less far away.
 const GFX = {
-  low:      { label: 'Low',      note: 'Fastest · painted shadows only, no glow', post: 0, shadows: false, pr: 1.0,  fog: [55, 200],  cf: 150, npc: 60 },
+  low:      { label: 'Low',      note: 'Fastest · painted shadows only, no glow', post: 0, shadows: false, pr: 0.85, fog: [45, 165],  cf: 135, npc: 40 },
   balanced: { label: 'Balanced', note: 'Glow and rich colour · live player shadow', post: 1, shadows: true, pr: 1.25, fog: [80, 270], cf: 200, npc: 85, map: 512 },
   high:     { label: 'High',     note: 'Glow, sun rays and rich colour · sharpest', post: 2, shadows: true, pr: 1.5, fog: [110, 360], cf: 260, npc: 115, map: 1024 },
 };
-const autoGfx = () => !isTouch ? 'high' : ((navigator.deviceMemory || 4) <= 4 || (navigator.hardwareConcurrency || 4) <= 4) ? 'low' : 'balanced';
+// phones start on Low (only big, fast phones get Balanced); it can be changed in the menu
+const autoGfx = () => !isTouch ? 'high' : ((navigator.deviceMemory || 4) >= 8 && (navigator.hardwareConcurrency || 4) >= 8) ? 'balanced' : 'low';
 let gfxPick = GFX[store.get('pp-gfx')] ? store.get('pp-gfx') : 'auto', gfx = GFX.high;
 function applyGfx(){
   gfx = GFX[gfxPick === 'auto' ? autoGfx() : gfxPick];
@@ -612,6 +680,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !e.repeat){ autoGas = false; toggleRide(); e.preventDefault(); }
   if (e.code === 'KeyM' && !e.repeat && playing){ $('wardrobe').style.display === 'flex' ? closeWardrobe() : openWardrobe(); e.preventDefault(); }
   if (e.code === 'Escape' && $('wardrobe').style.display === 'flex') closeWardrobe();
+  if (e.code === 'Escape' && $('mainmenu').style.display === 'flex') closeMainMenu();
   if (menuShop >= 0 && /^(Digit|Numpad)[123]$/.test(e.code)){ chooseOrder(+e.code.slice(-1) - 1); e.preventDefault(); }
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; if (e.code === 'Space') keys.hand = 0; if (e.code === 'KeyE') fcKeys.up = 0; if (e.code === 'KeyQ') fcKeys.down = 0; });
@@ -642,8 +711,8 @@ const touch = { steer: 0, moveY: 0, brake: 0, boost: 0 };
   }
   $('item').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); });
   $('ride').addEventListener('pointerdown', e => { e.preventDefault(); toggleRide(); });
-  $('fsbtn').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation?.lock?.('landscape'); } catch {} };
-  document.addEventListener('fullscreenchange', () => { $('fs').style.visibility = document.fullscreenElement ? 'hidden' : ''; });   // no need for the button once full screen
+  document.addEventListener('fullscreenchange', () => { $('fsbtn').textContent = document.fullscreenElement ? '⛶ Leave full screen' : '⛶ Full screen'; });
+  $('fsbtn').onclick = async () => { closeMainMenu(); try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } } catch {} };
 }
 
 // ---------------- my rider ----------------
@@ -1299,7 +1368,7 @@ function stepFreeCam(dt){
     $(b).addEventListener('pointerdown', e => { fcKeys[k] = 1; e.preventDefault(); });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $(b).addEventListener(ev, () => fcKeys[k] = 0);
   }
-  $('cambtn').onclick = () => toggleFreeCam();
+  $('cambtn').onclick = () => { closeMainMenu(); toggleFreeCam(); };
 }
 
 // ---------------- room chat ----------------
@@ -1316,7 +1385,7 @@ $('chatin').addEventListener('keydown', e => {
   if (e.key === 'Enter'){ const m = $('chatin').value.trim(); if (m) toHost({ t: 'chat', m: m.slice(0, 120) }); closeChat(); e.preventDefault(); }
   else if (e.key === 'Escape') closeChat();
 });
-$('chatbtn').onclick = () => chatOpen() ? closeChat() : openChat();
+$('chatbtn').onclick = () => { closeMainMenu(); chatOpen() ? closeChat() : openChat(); };
 if (isTouch){ $('chat').style.bottom = 'auto'; $('chat').style.top = '34%'; }
 // a speech bubble over the rider who spoke, for a few seconds
 function bubbleTex(text){
@@ -1364,7 +1433,7 @@ function startGame(){
   playing = true; document.body.classList.add('playing');
   $('lobby').style.display = 'none'; $('hud').style.display = 'block';
   if (isTouch) feed('Push the left stick up to ride · sideways to steer · down to brake');
-  if (roomCode){ $('roomchip').style.display = 'block'; $('roomCode').textContent = roomCode; }
+  if (roomCode){ $('roomchip').style.display = 'block'; $('roomCode').textContent = roomCode; document.body.classList.add('showboard'); }
   setTimeout(() => sandbox.start(), 400);
 }
 let headlight = null;
@@ -1467,7 +1536,7 @@ renderer.setAnimationLoop(() => {
   fpsT += dt; fpsN++;
   if (fpsT > 2){ const fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
     // keep it smooth: lower the render resolution a little when frames drop, raise it again when there is room
-    if (fps < 45 && pixelRatio > 0.7){ pixelRatio = Math.max(0.7, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); }
+    if (fps < 45 && pixelRatio > (isTouch ? 0.6 : 0.7)){ pixelRatio = Math.max(isTouch ? 0.6 : 0.7, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); }
     else if (fps > 57 && pixelRatio < PR_MAX){ pixelRatio = Math.min(PR_MAX, pixelRatio + 0.1); renderer.setPixelRatio(pixelRatio); } }
 });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -1482,9 +1551,10 @@ window.__game = {
   teleport(x, z, h){ me.x = x; me.z = z; if (h !== undefined) me.h = h; me.v = 0; },
   useItem, toggleRide, get onFoot(){ return onFoot; }, get walker(){ return walker; }, world, renderer, sky, camera, scene,
   toggleFreeCam, get freeCam(){ return freeCam; }, fcKeys, openChat, closeChat, nearBench, standUp,
-  get crew(){ return crew; }, get aboard(){ return aboard; }, wallet, handle, applySnap, makeRider, fromHost, openWardrobe, closeWardrobe,
+  get crew(){ return crew; }, get aboard(){ return aboard; }, buildMs, wallet, handle, applySnap, makeRider, fromHost, openWardrobe, closeWardrobe,
   setTime(minute, day = 0){ const T = Date.now() / 1000; timeShift = day * 2400 + minute * 60 - (T % 9600); }, get day(){ return dayNow; },
 };
+window.__ppReady?.();
 </script>
 </body>
 </html>
